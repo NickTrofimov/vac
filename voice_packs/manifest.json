@@ -1,6 +1,6 @@
 {
   "repo": "NickTrofimov/vac",
-  "cdn_ref": "main",
+  "cdn_ref": "fa300193659c5ac8a336922ebd798a20b612d8ce",
   "packs": [
     {
       "id": "01_bodies",
@@ -10,7 +10,7 @@
       "size_bytes": 2622071,
       "duration_sec": 82.7,
       "has_music": true,
-      "cdn_url": "https://cdn.jsdelivr.net/gh/NickTrofimov/vac@main/voice_packs/01_bodies.tar.gz"
+      "cdn_url": "https://cdn.jsdelivr.net/gh/NickTrofimov/vac@fa300193659c5ac8a336922ebd798a20b612d8ce/voice_packs/01_bodies.tar.gz"
     },
     {
       "id": "02_firestarter",
@@ -20,7 +20,7 @@
       "size_bytes": 2622642,
       "duration_sec": 82.7,
       "has_music": true,
-      "cdn_url": "https://cdn.jsdelivr.net/gh/NickTrofimov/vac@main/voice_packs/02_firestarter.tar.gz"
+      "cdn_url": "https://cdn.jsdelivr.net/gh/NickTrofimov/vac@fa300193659c5ac8a336922ebd798a20b612d8ce/voice_packs/02_firestarter.tar.gz"
     },
     {
       "id": "03_tuman",
@@ -30,7 +30,7 @@
       "size_bytes": 2649467,
       "duration_sec": 82.7,
       "has_music": true,
-      "cdn_url": "https://cdn.jsdelivr.net/gh/NickTrofimov/vac@main/voice_packs/03_tuman.tar.gz"
+      "cdn_url": "https://cdn.jsdelivr.net/gh/NickTrofimov/vac@fa300193659c5ac8a336922ebd798a20b612d8ce/voice_packs/03_tuman.tar.gz"
     },
     {
       "id": "04_rap_god",
@@ -40,7 +40,7 @@
       "size_bytes": 2655625,
       "duration_sec": 82.7,
       "has_music": true,
-      "cdn_url": "https://cdn.jsdelivr.net/gh/NickTrofimov/vac@main/voice_packs/04_rap_god.tar.gz"
+      "cdn_url": "https://cdn.jsdelivr.net/gh/NickTrofimov/vac@fa300193659c5ac8a336922ebd798a20b612d8ce/voice_packs/04_rap_god.tar.gz"
     },
     {
       "id": "05_meladze_krasivo",
@@ -50,7 +50,7 @@
       "size_bytes": 2709428,
       "duration_sec": 82.7,
       "has_music": true,
-      "cdn_url": "https://cdn.jsdelivr.net/gh/NickTrofimov/vac@main/voice_packs/05_meladze_krasivo.tar.gz"
+      "cdn_url": "https://cdn.jsdelivr.net/gh/NickTrofimov/vac@fa300193659c5ac8a336922ebd798a20b612d8ce/voice_packs/05_meladze_krasivo.tar.gz"
     },
     {
       "id": "00_r2d2_only",
@@ -60,7 +60,7 @@
       "size_bytes": 182630,
       "duration_sec": 0.6,
       "has_music": false,
-      "cdn_url": "https://cdn.jsdelivr.net/gh/NickTrofimov/vac@main/voice_packs/00_r2d2_only.tar.gz"
+      "cdn_url": "https://cdn.jsdelivr.net/gh/NickTrofimov/vac@fa300193659c5ac8a336922ebd798a20b612d8ce/voice_packs/00_r2d2_only.tar.gz"
     }
   ]
 }
