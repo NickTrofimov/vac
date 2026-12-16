@@ -124,9 +124,10 @@ def default_app_config() -> Dict[str, Any]:
         "schedules": [],
         "voicepack": {
             "enabled": True,
-            "selected_pack_id": "__rotate__",  # "__rotate__" | specific pack id
+            "selected_pack_id": "__random_dj__",  # "__random_dj__" | "__rotate__" | specific pack id
+            "dj_continuous": True,
             "last_pack_id": "",
-            "last_voice_id": 4,
+            "last_voice_id": 6,
             "robot_volume": 100,
         },
         "unjam": {

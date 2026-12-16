@@ -6,6 +6,7 @@ import hashlib
 import io
 import json
 import math
+import random
 import shutil
 import struct
 import subprocess
@@ -20,7 +21,8 @@ from src.config import ConfigStore, Settings
 from src.media.r2d2 import synth_r2d2_emotion
 from src.models import VacuumDevice
 
-VOICE_SAMPLE_RATE = 16000
+# 8kHz 16-bit mono WAV fits FULL 3.5-minute tracks under D60S MAX's ~3 MiB flash ceiling!
+VOICE_SAMPLE_RATE = 8000
 
 # Verified root WAV filename groups for Tuya LiDAR D60S MAX firmware.
 # Each situation maps to its own distinct Ben Burtt-style R2-D2 vocalization!
@@ -364,11 +366,17 @@ def build_voice_pack_tarball(
     out_path: Path,
     music_path: Optional[Path] = None,
     start_sec: float = 0.0,
-    duration_sec: float = 82.0,
+    duration_sec: float = 210.0,
     include_r2d2_intro: bool = True,
+    link_volume_to_music: bool = True,
     sr: int = VOICE_SAMPLE_RATE,
 ) -> Dict[str, Any]:
-    """Build a D60S MAX-compatible .tar.gz voice pack (16kHz 16-bit mono PCM WAV + hardlinks)."""
+    """Build a D60S MAX-compatible .tar.gz voice pack (8kHz/16kHz 16-bit mono PCM WAV + hardlinks).
+
+    When music_path is given and link_volume_to_music=True, VOLUME_NAMES are hardlinked to the
+    music WAV (0 extra bytes!) so the Continuous DJ can trigger the next full song on the fly
+    via DP 26 (vol 99 <-> 100) without stopping cleaning!
+    """
     out_path.parent.mkdir(parents=True, exist_ok=True)
     start_samples: List[float] = []
     if include_r2d2_intro or music_path is None:
@@ -381,21 +389,25 @@ def build_voice_pack_tarball(
         )
 
     start_wav = floats_to_wav_bytes(start_samples, sr=sr)
+    start_group = list(START_CLEAN_NAMES)
     emotion_groups = [
         (FINISH_CLEAN_NAMES, "finish"),
         (DOCK_RETURN_NAMES, "dock"),
         (CHARGING_NAMES, "charging"),
         (PAUSE_STOP_NAMES, "pause"),
         (SEEK_NAMES, "seek"),
-        (VOLUME_NAMES, "volume"),
         (SCREAM_STUCK_NAMES, "scream"),
         (LOW_BATTERY_NAMES, "sad"),
         (GRUMPY_BUMP_NAMES, "grumpy"),
         (BOOT_RESUME_NAMES, "boot"),
     ]
+    if music_path is not None and link_volume_to_music:
+        start_group.extend(VOLUME_NAMES)
+    else:
+        emotion_groups.append((VOLUME_NAMES, "volume"))
 
     with tarfile.open(out_path, "w:gz", compresslevel=6) as tar:
-        _add_hardlink_group(tar, START_CLEAN_NAMES, start_wav)
+        _add_hardlink_group(tar, start_group, start_wav)
         for names, emotion in emotion_groups:
             wav_b = floats_to_wav_bytes(synth_r2d2_emotion(emotion, sr=sr), sr=sr)
             _add_hardlink_group(tar, names, wav_b)
@@ -407,6 +419,7 @@ def build_voice_pack_tarball(
         "size_bytes": len(raw),
         "md5": hashlib.md5(raw).hexdigest(),
         "duration_sec": round(len(start_samples) / sr, 1),
+        "sample_rate": sr,
     }
 
 
@@ -475,14 +488,14 @@ class VoicePackManager:
         }
 
     def pick_next_pack(self) -> Optional[Dict[str, Any]]:
-        """Choose target voice pack according to user setting (pinned or round-robin music rotation)."""
+        """Choose target voice pack according to user setting (random DJ, round-robin, or pinned)."""
         packs = self.list_packs()
         if not packs:
             return None
         vp = self.get_config()
-        selected = vp.get("selected_pack_id", "__rotate__")
+        selected = vp.get("selected_pack_id", "__random_dj__")
 
-        if selected and selected != "__rotate__":
+        if selected and selected not in ("__rotate__", "__random_dj__"):
             found = next((p for p in packs if p["id"] == selected), None)
             if found:
                 return found
@@ -490,6 +503,11 @@ class VoicePackManager:
         music_packs = [p for p in packs if p.get("has_music", True)]
         pool = music_packs or packs
         last_id = vp.get("last_pack_id", "")
+
+        if selected == "__random_dj__":
+            candidates = [p for p in pool if p["id"] != last_id] or pool
+            return random.choice(candidates)
+
         ids = [p["id"] for p in pool]
         if last_id in ids:
             idx = (ids.index(last_id) + 1) % len(pool)
@@ -561,10 +579,19 @@ class VoicePackManager:
         if not pack:
             return {"ok": True, "skipped": True, "reason": "no packs in manifest"}
 
-        need_flash = (pack["id"] != vp.get("last_pack_id")) or (vp.get("selected_pack_id") == "__rotate__")
-        flash_res: Dict[str, Any] = {"ok": True, "pack_id": pack["id"], "pack_name": pack.get("name", pack["id"]), "reused": True}
+        need_flash = (pack["id"] != vp.get("last_pack_id")) or (
+            vp.get("selected_pack_id") in ("__rotate__", "__random_dj__")
+        )
+        flash_res: Dict[str, Any] = {
+            "ok": True,
+            "pack_id": pack["id"],
+            "pack_name": pack.get("name", pack["id"]),
+            "duration_sec": float(pack.get("duration_sec") or 180.0),
+            "reused": True,
+        }
         if need_flash:
             flash_res = self.flash_pack(device, transport, pack["id"])
+            flash_res["duration_sec"] = float(pack.get("duration_sec") or 180.0)
 
         # Ensure robot's built-in speaker volume is set as configured
         target_vol = int(vp.get("robot_volume", 100))

@@ -10,6 +10,14 @@ from datetime import datetime
 from typing import Any, Callable, Dict, List, Optional
 
 from src.config import ConfigStore, Settings
+from src.map_engine import (
+    MapManager,
+    encode_room_clean_0x14,
+    encode_spot_clean_0x16,
+    encode_virtual_area_0x1a,
+    encode_virtual_wall_0x12,
+    encode_zone_clean_0x28,
+)
 from src.media.player import MediaOrchestrator
 from src.models import (
     ACTIVE_CLEANING_STATUSES,
@@ -32,6 +40,7 @@ class VacuumController:
         media: MediaOrchestrator,
         on_state_change: Optional[Callable[[], None]] = None,
         voicepack: Optional[VoicePackManager] = None,
+        map_manager: Optional[MapManager] = None,
     ):
         self.settings = settings
         self.config_store = config_store
@@ -39,6 +48,7 @@ class VacuumController:
         self.media = media
         self.on_state_change = on_state_change
         self.voicepack = voicepack
+        self.map_manager = map_manager
 
         self.devices: Dict[str, VacuumDevice] = {}
         self._events_lock = threading.Lock()
@@ -53,6 +63,10 @@ class VacuumController:
         self._last_auto_scan: float = 0.0
         self._unjam_attempts: Dict[str, int] = {}
         self._last_unjam_ts: Dict[str, float] = {}
+
+        # Continuous Randomizer DJ state per device (streams full songs back-to-back via DP 35 + DP 26!)
+        self._dj_stops: Dict[str, threading.Event] = {}
+        self._dj_lock = threading.Lock()
 
         self.load_devices()
 
@@ -193,6 +207,7 @@ class VacuumController:
             ok, err = self.transport.send_codes(dev, codes)
             self.append_event("info" if ok else "error", dev.name, dev.id, f"Пауза ({source}): {'OK' if ok else err}")
             if ok:
+                self._stop_dj_loop(dev.id)
                 self.media.on_cleaning_stopped(dev.id, play_finish_r2d2=False)
                 self._prev_status[dev.id] = dev.status_code
             self._notify_state_change()
@@ -205,6 +220,7 @@ class VacuumController:
             ok, err = self.transport.send_codes(dev, codes)
             self.append_event("info" if ok else "error", dev.name, dev.id, f"Стоп ({source}): {'OK' if ok else err}")
             if ok:
+                self._stop_dj_loop(dev.id)
                 self.media.on_cleaning_stopped(dev.id, play_finish_r2d2=True)
                 self._prev_status[dev.id] = dev.status_code
             self._notify_state_change()
@@ -220,6 +236,7 @@ class VacuumController:
             ok, err = self.transport.send_codes(dev, codes)
             self.append_event("info" if ok else "error", dev.name, dev.id, f"Возврат на базу ({source}): {'OK' if ok else err}")
             if ok:
+                self._stop_dj_loop(dev.id)
                 self.media.on_cleaning_stopped(dev.id, play_finish_r2d2=True)
                 self._prev_status[dev.id] = dev.status_code
             self._notify_state_change()
@@ -421,11 +438,13 @@ class VacuumController:
             return {"ok": False, "error": msg, "device": dev.to_dict()}
 
         # Auto-rotate & flash R2-D2 + Rock voice pack directly to robot's built-in speaker before starting!
+        initial_track_dur: float = 0.0
         if self.voicepack is not None:
             vp_res = self.voicepack.prepare_for_cleaning(dev, self.transport)
             if not vp_res.get("skipped"):
                 if vp_res.get("ok"):
                     pack_label = vp_res.get("pack_name") or vp_res.get("pack_id") or ""
+                    initial_track_dur = float(vp_res.get("duration_sec") or 0.0)
                     note = "уже в памяти" if vp_res.get("reused") else "залит в динамик робота"
                     self.append_event("info", dev.name, dev.id, f"🎵 Трек «{pack_label}» ({note})")
                 else:
@@ -472,6 +491,8 @@ class VacuumController:
                 msg = f"Уборка запущена ({source}, попытка {attempt}, статус: {STATUS_LABELS.get(cur, cur)})"
                 self.append_event("info", dev.name, dev.id, msg)
                 self.media.on_cleaning_started(dev.id)
+                if initial_track_dur > 30.0:
+                    self._start_dj_loop(dev, initial_track_dur)
                 self._notify_state_change()
                 return {"ok": True, "message": msg, "device": dev.to_dict()}
 
@@ -531,7 +552,8 @@ class VacuumController:
                 if is_cleaning and not was_cleaning:
                     self.media.on_cleaning_started(dev.id)
                 elif was_cleaning and not is_cleaning:
-                    # Finished or returning to dock -> play R2-D2 finish & pause rock
+                    # Finished or returning to dock -> play R2-D2 finish & stop continuous DJ
+                    self._stop_dj_loop(dev.id)
                     self.media.on_cleaning_stopped(dev.id, play_finish_r2d2=True)
                 if cur_st in ("charging", "charge_done", "standby"):
                     self._unjam_attempts[dev.id] = 0
@@ -614,6 +636,188 @@ class VacuumController:
 
     def stop_watchdog(self) -> None:
         self._stop_ev.set()
+        with self._dj_lock:
+            for ev in self._dj_stops.values():
+                ev.set()
+
+    # ---------- Continuous Randomizer DJ Engine (Full Songs Back-to-Back on Robot Speaker!) ----------
+
+    def _stop_dj_loop(self, dev_id: str) -> None:
+        with self._dj_lock:
+            ev = self._dj_stops.pop(dev_id, None)
+            if ev:
+                ev.set()
+
+    def _start_dj_loop(self, dev: VacuumDevice, initial_duration_sec: float) -> None:
+        if self.voicepack is None or "voice_data" not in dev.code_to_dp or "volume_set" not in dev.code_to_dp:
+            return
+        vp_cfg = self.voicepack.get_config()
+        if not vp_cfg.get("enabled", True) or not vp_cfg.get("dj_continuous", True):
+            return
+        if vp_cfg.get("selected_pack_id", "__random_dj__") not in ("__random_dj__", "__rotate__"):
+            return
+        music_packs = [p for p in self.voicepack.list_packs() if p.get("has_music", True)]
+        if len(music_packs) < 1:
+            return
+
+        self._stop_dj_loop(dev.id)
+        stop_ev = threading.Event()
+        with self._dj_lock:
+            self._dj_stops[dev.id] = stop_ev
+
+        def _dj_worker() -> None:
+            cur_dur = max(45.0, float(initial_duration_sec))
+            while not stop_ev.is_set() and not self._stop_ev.is_set():
+                # Pre-flash next random song ~26s before current full song ends
+                pre_wait = max(15.0, cur_dur - 26.0)
+                if stop_ev.wait(pre_wait):
+                    break
+                if not dev.online or not dev.is_cleaning:
+                    break
+
+                nxt = self.voicepack.pick_next_pack() if self.voicepack else None
+                if not nxt:
+                    break
+
+                t_flash_start = time.time()
+                res = self.voicepack.flash_pack(dev, self.transport, nxt["id"])
+                if not res.get("ok"):
+                    self.append_event("warn", dev.name, dev.id, f"🎧 DJ: не удалось подгрузить «{nxt['name']}»: {res.get('error')}")
+                    if stop_ev.wait(30.0):
+                        break
+                    continue
+
+                # Wait remaining seconds until current song finishes so transition is seamless
+                elapsed_flash = time.time() - t_flash_start
+                rem = max(0.5, 25.0 - elapsed_flash)
+                if stop_ev.wait(rem):
+                    break
+                if not dev.online or not dev.is_cleaning:
+                    break
+
+                # Flip volume 99 <-> 100 (or target_vol <-> target_vol-1) to trigger next full song without stopping!
+                base_vol = max(2, min(100, int(self.voicepack.get_config().get("robot_volume", 100))))
+                cur_vol = int(dev.state.get("volume_set") or base_vol)
+                next_vol = (base_vol - 1) if cur_vol == base_vol else base_vol
+                ok_v, _ = self.transport.send_codes(dev, {"volume_set": next_vol})
+                if ok_v:
+                    self.append_event("info", dev.name, dev.id, f"🎧 DJ на ходу → «{nxt['name']}» ({int(nxt.get('duration_sec') or 200)}с)")
+                    self._notify_state_change()
+                cur_dur = max(45.0, float(nxt.get("duration_sec") or 200.0))
+
+        t = threading.Thread(target=_dj_worker, name=f"dj-{dev.id[:8]}", daemon=True)
+        t.start()
+
+    # ---------- 100% Local LAN Map & Zone Control (DP 15 command_trans) ----------
+
+    def _map_origin(self, dev_id: str) -> tuple:
+        if self.map_manager:
+            cached = self.map_manager.load_cached_map(dev_id)
+            if cached:
+                return float(cached.get("origin_x") or 0.0), float(cached.get("origin_y") or 0.0)
+        return (0.0, 0.0)
+
+    def clean_zones(self, dev_id: str, zones: List[List[List[float]]], clean_times: int = 1) -> Dict[str, Any]:
+        dev = self.devices.get(dev_id)
+        if not dev:
+            return {"ok": False, "error": "Устройство не найдено"}
+        if "command_trans" not in dev.code_to_dp:
+            return {"ok": False, "error": "Уборка зон (DP 15) не поддерживается этой моделью"}
+        if not zones:
+            return {"ok": False, "error": "Нарисуй хотя бы одну зону на карте"}
+
+        origin = self._map_origin(dev_id)
+        poly_zones = [[(float(pt[0]), float(pt[1])) for pt in z] for z in zones]
+        payload_b64 = encode_zone_clean_0x28(poly_zones, origin=origin, clean_times=clean_times, version="0")
+
+        if self.voicepack is not None:
+            self.voicepack.prepare_for_cleaning(dev, self.transport)
+
+        ok1, err1 = self.transport.send_codes(dev, {"command_trans": payload_b64})
+        if not ok1:
+            return {"ok": False, "error": f"Ошибка отправки зоны (DP 15): {err1}"}
+
+        cmd: Dict[str, Any] = {"power_go": True}
+        if "part" in dev.mode_options:
+            cmd["mode"] = "part"
+        ok2, err2 = self.transport.send_codes(dev, cmd)
+        msg = f"🗺️ Локальная уборка зоны ({len(zones)} зон, {clean_times}×): {'OK' if ok2 else err2}"
+        self.append_event("info" if ok2 else "error", dev.name, dev.id, msg)
+        self._notify_state_change()
+        return {"ok": ok2, "message": msg if ok2 else None, "error": None if ok2 else err2, "device": dev.to_dict()}
+
+    def clean_rooms(self, dev_id: str, room_ids: List[int], clean_times: int = 1) -> Dict[str, Any]:
+        dev = self.devices.get(dev_id)
+        if not dev:
+            return {"ok": False, "error": "Устройство не найдено"}
+        if "command_trans" not in dev.code_to_dp:
+            return {"ok": False, "error": "Уборка комнат (DP 15) не поддерживается этой моделью"}
+        if not room_ids:
+            return {"ok": False, "error": "Выбери хотя бы одну комнату на карте"}
+
+        payload_b64 = encode_room_clean_0x14(room_ids, clean_times=clean_times, version="0")
+        if self.voicepack is not None:
+            self.voicepack.prepare_for_cleaning(dev, self.transport)
+
+        ok1, err1 = self.transport.send_codes(dev, {"command_trans": payload_b64})
+        if not ok1:
+            return {"ok": False, "error": f"Ошибка отправки комнат (DP 15): {err1}"}
+
+        cmd: Dict[str, Any] = {"power_go": True}
+        if "zone" in dev.mode_options:
+            cmd["mode"] = "zone"
+        ok2, err2 = self.transport.send_codes(dev, cmd)
+        msg = f"🗺️ Локальная уборка комнат {room_ids} ({clean_times}×): {'OK' if ok2 else err2}"
+        self.append_event("info" if ok2 else "error", dev.name, dev.id, msg)
+        self._notify_state_change()
+        return {"ok": ok2, "message": msg if ok2 else None, "error": None if ok2 else err2, "device": dev.to_dict()}
+
+    def goto_spot(self, dev_id: str, x: float, y: float) -> Dict[str, Any]:
+        dev = self.devices.get(dev_id)
+        if not dev:
+            return {"ok": False, "error": "Устройство не найдено"}
+        if "command_trans" not in dev.code_to_dp:
+            return {"ok": False, "error": "Отправка в точку (DP 15) не поддерживается этой моделью"}
+
+        origin = self._map_origin(dev_id)
+        payload_b64 = encode_spot_clean_0x16((float(x), float(y)), origin=origin, version="0")
+        ok1, err1 = self.transport.send_codes(dev, {"command_trans": payload_b64})
+        if not ok1:
+            return {"ok": False, "error": f"Ошибка отправки точки (DP 15): {err1}"}
+
+        cmd: Dict[str, Any] = {"power_go": True}
+        if "pose" in dev.mode_options:
+            cmd["mode"] = "pose"
+        ok2, err2 = self.transport.send_codes(dev, cmd)
+        msg = f"📍 Едет в точку ({x:.1f}, {y:.1f}) локально: {'OK' if ok2 else err2}"
+        self.append_event("info" if ok2 else "error", dev.name, dev.id, msg)
+        self._notify_state_change()
+        return {"ok": ok2, "message": msg if ok2 else None, "error": None if ok2 else err2, "device": dev.to_dict()}
+
+    def set_virtual_areas(self, dev_id: str, areas: List[Dict[str, Any]]) -> Dict[str, Any]:
+        dev = self.devices.get(dev_id)
+        if not dev:
+            return {"ok": False, "error": "Устройство не найдено"}
+        origin = self._map_origin(dev_id)
+        payload_b64 = encode_virtual_area_0x1a(areas, origin=origin, version="0")
+        ok, err = self.transport.send_codes(dev, {"command_trans": payload_b64})
+        msg = f"🚫 Запретные зоны ({len(areas)} шт.) сохранены в роботе локально: {'OK' if ok else err}"
+        self.append_event("info" if ok else "error", dev.name, dev.id, msg)
+        self._notify_state_change()
+        return {"ok": ok, "message": msg if ok else None, "error": None if ok else err}
+
+    def set_virtual_walls(self, dev_id: str, walls: List[List[List[float]]]) -> Dict[str, Any]:
+        dev = self.devices.get(dev_id)
+        if not dev:
+            return {"ok": False, "error": "Устройство не найдено"}
+        origin = self._map_origin(dev_id)
+        seg_walls = [[(float(pt[0]), float(pt[1])) for pt in w] for w in walls]
+        payload_b64 = encode_virtual_wall_0x12(seg_walls, origin=origin, version="0")
+        ok, err = self.transport.send_codes(dev, {"command_trans": payload_b64})
+        msg = f"🧱 Виртуальные стены ({len(walls)} шт.) сохранены в роботе локально: {'OK' if ok else err}"
+        self.append_event("info" if ok else "error", dev.name, dev.id, msg)
+        self._notify_state_change()
+        return {"ok": ok, "message": msg if ok else None, "error": None if ok else err}
 
     def _watchdog_loop(self) -> None:
         self.discover()

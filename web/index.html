@@ -204,6 +204,7 @@
 
     <nav class="tabs">
       <button class="tab active" id="tb-control" onclick="openTab('control')">🤖 Пульт</button>
+      <button class="tab" id="tb-map" onclick="openTab('map'); loadMapForSelected()">🗺️ Карта и Зоны</button>
       <button class="tab" id="tb-schedule" onclick="openTab('schedule')">⏰ График</button>
       <button class="tab" id="tb-media" onclick="openTab('media')">🎸 R2-D2 & Рок</button>
     </nav>
@@ -227,6 +228,47 @@
           <input type="number" id="uMaxAtt" min="1" max="10" value="3" style="width:60px;" />
           <button class="btn-primary btn-sm" onclick="saveUnjam()">💾 Сохранить</button>
         </div>
+      </div>
+    </section>
+
+    <!-- PANEL 1B: INTERACTIVE MAP & LOCAL ZONE CLEANING -->
+    <section class="panel" id="p-map">
+      <div class="card">
+        <div class="card-hdr">
+          <div>
+            <strong>🗺️ Карта квартиры и уборка по зонам (100% локально по Wi-Fi через DP 15)</strong>
+            <div class="sub">Карта выгружается 1 раз и хранится у нас. Отправка в комнаты, зоны и точки работает напрямую без Smart Life!</div>
+          </div>
+          <div style="display:flex;gap:6px;flex-wrap:wrap;">
+            <select id="mapDev" onchange="loadMapForSelected()"></select>
+            <button class="btn-primary btn-sm" id="mapSyncBtn" onclick="syncMap()">⟳ Скачать карту (1 раз)</button>
+            <label class="btn-sec btn-sm" style="cursor:pointer;">
+              📂 Импорт .bin
+              <input type="file" style="display:none;" onchange="importMapFile(this)" />
+            </label>
+          </div>
+        </div>
+
+        <div id="mapSetupHint" class="code-hint" style="display:none;"></div>
+
+        <div class="row" style="margin-bottom:8px;">
+          <button class="btn-sec btn-sm" id="mm-room" onclick="setMapMode('room')">👆 Комнаты</button>
+          <button class="btn-sec btn-sm" id="mm-zone" onclick="setMapMode('zone')">▭ Нарисовать зону</button>
+          <button class="btn-sec btn-sm" id="mm-spot" onclick="setMapMode('spot')">📍 Ехать в точку</button>
+          <button class="btn-sec btn-sm" id="mm-nogo" onclick="setMapMode('nogo')">🚫 Запретная зона</button>
+          <select id="mapTimes" style="width:92px;">
+            <option value="1">1 проход</option>
+            <option value="2">2 прохода</option>
+          </select>
+          <button class="btn-primary btn-sm" onclick="executeMapAction()">▶ Отправить робота</button>
+          <button class="btn-danger btn-sm" onclick="clearMapSelection()">🗑 Сброс</button>
+        </div>
+
+        <div style="position:relative; background:#090d14; border:1px solid var(--border); border-radius:12px; overflow:hidden; touch-action:none;">
+          <canvas id="mapCanvas" width="760" height="520" style="width:100%; height:auto; display:block; cursor:crosshair;"></canvas>
+        </div>
+        <div class="sub" id="mapStatusLine" style="margin-top:8px;">Загрузи карту, чтобы кликать по комнатам и рисовать зоны.</div>
+        <div class="row" id="mapRoomsChips" style="margin-top:8px;"></div>
       </div>
     </section>
 
@@ -277,6 +319,7 @@
         </div>
 
         <label class="chk"><input type="checkbox" id="vpEnabled" /> Автоматически обновлять трек в динамике пылесоса перед каждой уборкой</label>
+        <label class="chk"><input type="checkbox" id="vpDjCont" /> 🎧 Непрерывный DJ на всю уборку (в фоне подгружает случайный полный трек и переключает на ходу!)</label>
 
         <div class="row">
           <select id="vpDevice" style="min-width:140px;"></select>
@@ -533,6 +576,10 @@
       if (sel.options.length === 0) {
         sel.innerHTML = sorted.map(d => `<option value="${d.id}">${d.name}</option>`).join("");
       }
+      const mSel = document.getElementById("mapDev");
+      if (mSel && mSel.options.length === 0) {
+        mSel.innerHTML = sorted.map(d => `<option value="${d.id}">${d.name}</option>`).join("");
+      }
     }
 
     function renderSchedules(scheds, devs) {
@@ -712,10 +759,13 @@
       if (vpHydrated && !force) return;
       vpHydrated = true;
       document.getElementById("vpEnabled").checked = vp.enabled !== false;
+      document.getElementById("vpDjCont").checked = vp.dj_continuous !== false;
       const sel = document.getElementById("vpSelect");
-      sel.innerHTML = `<option value="__rotate__">🔄 Авто-ротация (все треки по кругу)</option>` +
+      sel.innerHTML =
+        `<option value="__random_dj__">🔀 Рандомайзер DJ (случайные полные треки нон-стоп)</option>` +
+        `<option value="__rotate__">🔄 По очереди (все треки по кругу)</option>` +
         packs.map(p => `<option value="${p.id}">${p.name}</option>`).join("");
-      sel.value = vp.selected_pack_id || "__rotate__";
+      sel.value = vp.selected_pack_id || "__random_dj__";
       const vol = vp.robot_volume ?? 100;
       document.getElementById("vpVol").value = vol;
       document.getElementById("vpVolVal").textContent = vol + "%";
@@ -724,6 +774,7 @@
     async function saveVoicePack() {
       const payload = {
         enabled: document.getElementById("vpEnabled").checked,
+        dj_continuous: document.getElementById("vpDjCont").checked,
         selected_pack_id: document.getElementById("vpSelect").value,
         robot_volume: parseInt(document.getElementById("vpVol").value, 10),
       };
@@ -986,10 +1037,291 @@
       toast("Тестовое уведомление отправлено");
     }
 
+    // ---------- Interactive Map & Local Zone Cleaning ----------
+    let currentMap = null;
+    let mapGridBytes = null;
+    let mapMode = "room";
+    let selectedRooms = new Set();
+    let drawnZones = [];
+    let drawnNogos = [];
+    let spotTarget = null;
+    let dragStart = null;
+    let dragCurrent = null;
+    let mapTransform = { scale: 1, offX: 0, offY: 0 };
+
+    function setMapMode(m) {
+      mapMode = m;
+      for (const k of ["room","zone","spot","nogo"]) {
+        const b = document.getElementById("mm-" + k);
+        if (b) b.style.borderColor = (k === m) ? "var(--accent)" : "";
+      }
+      const hints = {
+        room: "Кликай по комнатам на карте (или по кнопкам ниже), затем нажми «Отправить робота».",
+        zone: "Протяни мышкой/пальцем прямоугольник на карте, чтобы задать зону уборки.",
+        spot: "Кликни в любую точку карты — робот поедет туда локально (Pin-and-Go).",
+        nogo: "Протяни прямоугольник запретной зоны (куда роботу заезжать нельзя)."
+      };
+      document.getElementById("mapStatusLine").textContent = hints[m] || "";
+      drawMapCanvas();
+    }
+
+    function clearMapSelection() {
+      selectedRooms.clear();
+      drawnZones = [];
+      drawnNogos = [];
+      spotTarget = null;
+      renderMapRoomChips();
+      drawMapCanvas();
+    }
+
+    async function loadMapForSelected() {
+      const devId = document.getElementById("mapDev").value;
+      if (!devId) return;
+      try {
+        const res = await apiFetch(`/api/map/${devId}`);
+        const d = await res.json();
+        const hint = document.getElementById("mapSetupHint");
+        if (!d.has_map) {
+          currentMap = null;
+          mapGridBytes = null;
+          hint.style.display = "block";
+          hint.textContent = d.cloud_configured
+            ? "Карта ещё не кеширована — нажми «⟳ Скачать карту (1 раз)» сверху."
+            : "Чтобы 1 раз скачать карту квартиры из робота (дальше управление зонами на 100% локальное без Tuya):\n" +
+              "1. Создай бесплатный аккаунт на https://iot.tuya.com → Cloud → Create Cloud Project (Data Center: Western America).\n" +
+              "2. Включи API: IoT Core + Sweeping Robot Open Service.\n" +
+              "3. В Devices → Link Tuya App Account отсканируй QR-код из Smart Life.\n" +
+              "4. Скинь Access ID и Access Secret — пропишем в .env и выгрузим карту за 5 секунд!";
+          drawMapCanvas();
+          return;
+        }
+        hint.style.display = "none";
+        currentMap = d.map;
+        const bin = atob(currentMap.grid_b64 || "");
+        mapGridBytes = new Uint8Array(bin.length);
+        for (let i = 0; i < bin.length; i++) mapGridBytes[i] = bin.charCodeAt(i);
+        document.getElementById("mapStatusLine").textContent =
+          `Карта загружена: ${currentMap.width}×${currentMap.height} • комнат: ${(currentMap.rooms||[]).length} • 100% локальное управление DP 15`;
+        renderMapRoomChips();
+        drawMapCanvas();
+      } catch (e) {}
+    }
+
+    async function syncMap() {
+      const devId = document.getElementById("mapDev").value;
+      if (!devId) return;
+      const btn = document.getElementById("mapSyncBtn");
+      btn.disabled = true; btn.textContent = "⏳ Скачиваю...";
+      try {
+        const res = await apiFetch(`/api/map/${devId}/sync`, {method: "POST"});
+        const d = await res.json();
+        if (d.ok) { toast("🗺️ Карта квартиры загружена и сохранена локально!"); await loadMapForSelected(); }
+        else { toast("Ошибка: " + (d.error || "не удалось скачать карту")); }
+      } finally { btn.disabled = false; btn.textContent = "⟳ Скачать карту (1 раз)"; }
+    }
+
+    async function importMapFile(input) {
+      if (!input.files || !input.files[0]) return;
+      const devId = document.getElementById("mapDev").value;
+      const fd = new FormData();
+      fd.append("file", input.files[0]);
+      const res = await apiFetch(`/api/map/${devId}/import`, {method: "POST", body: fd});
+      const d = await res.json();
+      toast(res.ok ? "🗺️ Карта импортирована!" : ("Ошибка: " + (d.detail || "неверный формат")));
+      input.value = "";
+      if (res.ok) await loadMapForSelected();
+    }
+
+    function renderMapRoomChips() {
+      const wrap = document.getElementById("mapRoomsChips");
+      if (!currentMap || !currentMap.rooms || !currentMap.rooms.length) { wrap.innerHTML = ""; return; }
+      wrap.innerHTML = currentMap.rooms.map(r => {
+        const sel = selectedRooms.has(r.id);
+        return `<button class="seg-b ${sel?"active":""}" style="border-left:4px solid ${r.color};" onclick="toggleRoom(${r.id})">${r.name}</button>`;
+      }).join("");
+    }
+    function toggleRoom(rid) {
+      selectedRooms.has(rid) ? selectedRooms.delete(rid) : selectedRooms.add(rid);
+      renderMapRoomChips();
+      drawMapCanvas();
+    }
+
+    function canvasToMapXY(ev) {
+      const cv = document.getElementById("mapCanvas");
+      const rect = cv.getBoundingClientRect();
+      const cx = (ev.clientX - rect.left) * (cv.width / rect.width);
+      const cy = (ev.clientY - rect.top) * (cv.height / rect.height);
+      const gx = (cx - mapTransform.offX) / mapTransform.scale;
+      const gy = (cy - mapTransform.offY) / mapTransform.scale;
+      return { x: gx, y: gy };
+    }
+
+    function drawMapCanvas() {
+      const cv = document.getElementById("mapCanvas");
+      if (!cv) return;
+      const ctx = cv.getContext("2d");
+      ctx.fillStyle = "#090d14";
+      ctx.fillRect(0, 0, cv.width, cv.height);
+
+      if (!currentMap || !mapGridBytes) {
+        ctx.fillStyle = "#64748b";
+        ctx.font = "15px -apple-system, sans-serif";
+        ctx.textAlign = "center";
+        ctx.fillText("Нет кешированной карты — скачай карту 1 раз или импортируй .bin", cv.width / 2, cv.height / 2);
+        return;
+      }
+
+      const w = currentMap.width, h = currentMap.height;
+      const pad = 20;
+      const scale = Math.min((cv.width - pad * 2) / w, (cv.height - pad * 2) / h);
+      const offX = (cv.width - w * scale) / 2;
+      const offY = (cv.height - h * scale) / 2;
+      mapTransform = { scale, offX, offY };
+
+      const roomColors = {};
+      for (const r of (currentMap.rooms || [])) roomColors[r.id] = r.color;
+
+      const off = document.createElement("canvas");
+      off.width = w; off.height = h;
+      const octx = off.getContext("2d");
+      const img = octx.createImageData(w, h);
+      const d = img.data;
+
+      function hexRgb(hex, dim) {
+        const v = parseInt(hex.slice(1), 16);
+        const f = dim ? 0.55 : 0.92;
+        return [((v >> 16) & 255) * f, ((v >> 8) & 255) * f, (v & 255) * f];
+      }
+
+      for (let i = 0; i < w * h; i++) {
+        const cell = mapGridBytes[i];
+        const p = i * 4;
+        if (cell === 0) { d[p+3] = 0; continue; }
+        if (cell === 1) { d[p]=226; d[p+1]=232; d[p+2]=240; d[p+3]=255; continue; }
+        if (cell === 2) { d[p]=245; d[p+1]=158; d[p+2]=11; d[p+3]=200; continue; }
+        const rid = cell - 10;
+        const col = roomColors[rid] || "#3b82f6";
+        const [r, g, b] = hexRgb(col, selectedRooms.size > 0 && !selectedRooms.has(rid));
+        d[p]=r; d[p+1]=g; d[p+2]=b; d[p+3]=235;
+      }
+      octx.putImageData(img, 0, 0);
+      ctx.imageSmoothingEnabled = false;
+      ctx.drawImage(off, offX, offY, w * scale, h * scale);
+
+      if (currentMap.charge) {
+        const dx = offX + currentMap.charge.grid_x * scale;
+        const dy = offY + currentMap.charge.grid_y * scale;
+        ctx.fillStyle = "#22c55e";
+        ctx.beginPath(); ctx.arc(dx, dy, 7, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = "#fff"; ctx.lineWidth = 2; ctx.stroke();
+      }
+
+      const drawPoly = (pts, stroke, fill) => {
+        if (!pts || pts.length < 2) return;
+        ctx.beginPath();
+        pts.forEach((pt, idx) => {
+          const sx = offX + pt[0] * scale, sy = offY + pt[1] * scale;
+          if (idx === 0) ctx.moveTo(sx, sy); else ctx.lineTo(sx, sy);
+        });
+        ctx.closePath();
+        ctx.fillStyle = fill; ctx.fill();
+        ctx.strokeStyle = stroke; ctx.lineWidth = 2; ctx.stroke();
+      };
+      drawnZones.forEach(z => drawPoly(z, "#38bdf8", "rgba(56,189,248,0.22)"));
+      drawnNogos.forEach(a => drawPoly(a.points, "#ef4444", "rgba(239,68,68,0.28)"));
+
+      if (dragStart && dragCurrent && (mapMode === "zone" || mapMode === "nogo")) {
+        const rectPts = [
+          [dragStart.x, dragStart.y], [dragCurrent.x, dragStart.y],
+          [dragCurrent.x, dragCurrent.y], [dragStart.x, dragCurrent.y]
+        ];
+        drawPoly(rectPts, mapMode === "nogo" ? "#ef4444" : "#38bdf8", "rgba(255,255,255,0.12)");
+      }
+      if (spotTarget) {
+        const sx = offX + spotTarget.x * scale, sy = offY + spotTarget.y * scale;
+        ctx.fillStyle = "#f59e0b";
+        ctx.beginPath(); ctx.arc(sx, sy, 8, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = "#fff"; ctx.lineWidth = 2; ctx.stroke();
+      }
+    }
+
+    (function bindMapEvents() {
+      const cv = document.getElementById("mapCanvas");
+      if (!cv) return;
+      cv.addEventListener("pointerdown", (ev) => {
+        if (!currentMap || !mapGridBytes) return;
+        const pt = canvasToMapXY(ev);
+        if (mapMode === "room") {
+          const gx = Math.floor(pt.x), gy = Math.floor(pt.y);
+          if (gx >= 0 && gy >= 0 && gx < currentMap.width && gy < currentMap.height) {
+            const cell = mapGridBytes[gy * currentMap.width + gx];
+            if (cell >= 10) toggleRoom(cell - 10);
+          }
+        } else if (mapMode === "spot") {
+          spotTarget = pt;
+          drawMapCanvas();
+        } else {
+          dragStart = pt; dragCurrent = pt;
+        }
+      });
+      cv.addEventListener("pointermove", (ev) => {
+        if (!dragStart) return;
+        dragCurrent = canvasToMapXY(ev);
+        drawMapCanvas();
+      });
+      cv.addEventListener("pointerup", () => {
+        if (!dragStart || !dragCurrent) { dragStart = null; return; }
+        const rectPts = [
+          [dragStart.x, dragStart.y], [dragCurrent.x, dragStart.y],
+          [dragCurrent.x, dragCurrent.y], [dragStart.x, dragCurrent.y]
+        ];
+        if (Math.abs(dragCurrent.x - dragStart.x) > 3 && Math.abs(dragCurrent.y - dragStart.y) > 3) {
+          if (mapMode === "zone") drawnZones.push(rectPts);
+          if (mapMode === "nogo") drawnNogos.push({ mode: 0, points: rectPts });
+        }
+        dragStart = null; dragCurrent = null;
+        drawMapCanvas();
+      });
+    })();
+
+    async function executeMapAction() {
+      const devId = document.getElementById("mapDev").value;
+      const times = parseInt(document.getElementById("mapTimes").value, 10) || 1;
+      if (!devId) return;
+      let res;
+      if (mapMode === "room" && selectedRooms.size > 0) {
+        res = await apiFetch(`/api/map/${devId}/clean_rooms`, {
+          method: "POST", headers: {"Content-Type":"application/json"},
+          body: JSON.stringify({ room_ids: [...selectedRooms], clean_times: times })
+        });
+      } else if (mapMode === "zone" && drawnZones.length > 0) {
+        res = await apiFetch(`/api/map/${devId}/clean_zones`, {
+          method: "POST", headers: {"Content-Type":"application/json"},
+          body: JSON.stringify({ zones: drawnZones, clean_times: times })
+        });
+      } else if (mapMode === "spot" && spotTarget) {
+        res = await apiFetch(`/api/map/${devId}/goto_spot`, {
+          method: "POST", headers: {"Content-Type":"application/json"},
+          body: JSON.stringify({ x: spotTarget.x, y: spotTarget.y })
+        });
+      } else if (mapMode === "nogo") {
+        res = await apiFetch(`/api/map/${devId}/virtual_areas`, {
+          method: "POST", headers: {"Content-Type":"application/json"},
+          body: JSON.stringify({ areas: drawnNogos })
+        });
+      } else {
+        return toast("Сначала выбери комнату / нарисуй зону / поставь точку на карте");
+      }
+      const d = await res.json();
+      toast(d.ok ? (d.message || "Команда отправлена локально!") : ("Ошибка: " + (d.error || d.detail || "сбой")));
+      await refreshState();
+    }
+
     // Init
+    setMapMode("room");
     renderDays();
     const h = location.hash.replace("#", "");
-    if (["control","schedule","media"].includes(h)) openTab(h);
+    if (["control","map","schedule","media"].includes(h)) openTab(h);
     const qs = new URLSearchParams(location.search);
     if (qs.get("spotify_ok")) toast("Spotify успешно подключён!");
     if (qs.get("spotify_error")) toast("Spotify ошибка: " + qs.get("spotify_error"));

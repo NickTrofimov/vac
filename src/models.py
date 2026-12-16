@@ -328,7 +328,8 @@ class NotificationSettingsRequest(BaseModel):
 
 class VoicePackSettingsRequest(BaseModel):
     enabled: bool = True
-    selected_pack_id: str = "__rotate__"
+    selected_pack_id: str = "__random_dj__"
+    dj_continuous: bool = True
     robot_volume: int = Field(default=100, ge=0, le=100)
 
 
@@ -344,3 +345,26 @@ class UnjamSettingsRequest(BaseModel):
     cooldown_sec: int = Field(default=12, ge=3, le=120)
     reverse_pulses: int = Field(default=3, ge=1, le=6)
     resume_after: bool = True
+
+
+class ZoneCleanRequest(BaseModel):
+    zones: List[List[List[float]]]
+    clean_times: int = Field(default=1, ge=1, le=3)
+
+
+class RoomCleanRequest(BaseModel):
+    room_ids: List[int]
+    clean_times: int = Field(default=1, ge=1, le=3)
+
+
+class SpotCleanRequest(BaseModel):
+    x: float
+    y: float
+
+
+class VirtualAreasRequest(BaseModel):
+    areas: List[Dict[str, Any]]
+
+
+class VirtualWallsRequest(BaseModel):
+    walls: List[List[List[float]]]

@@ -28,7 +28,7 @@ def test_all_11_r2d2_emotions_are_distinct_and_packed(tmp_path: Path):
     hashes = {}
     for kind in R2D2_EMOTION_CATALOG:
         samples = synth_r2d2_emotion(kind, sr=VOICE_SAMPLE_RATE)
-        assert len(samples) > 1500
+        assert len(samples) >= int(VOICE_SAMPLE_RATE * 0.15)
         peak = max(abs(x) for x in samples)
         assert peak > 0.35, f"{kind} too quiet: {peak}"
         h = hashlib.md5(floats_to_wav_bytes(samples, sr=VOICE_SAMPLE_RATE)).hexdigest()

@@ -68,13 +68,16 @@ def test_build_voice_pack_tarball_wav_format_and_hardlinks(tmp_path: Path):
             assert members[alias].islnk()
             assert members[alias].linkname == "start_clean.wav"
 
-        # Verify WAV audio format inside archive (16kHz, 16-bit, mono PCM)
+        # Verify WAV audio format inside archive (8kHz/16kHz, 16-bit, mono PCM)
         fh = tar.extractfile(members["start_clean.wav"])
         assert fh is not None
         with wave.open(fh, "rb") as wf:
             assert wf.getnchannels() == 1
             assert wf.getsampwidth() == 2
-            assert wf.getframerate() == 16000
+            assert wf.getframerate() == VOICE_SAMPLE_RATE
+        # Volume trigger is hardlinked to start_clean.wav for Continuous DJ mode!
+        assert members["volume.wav"].islnk()
+        assert members["volume.wav"].linkname == "start_clean.wav"
 
 
 class VoiceFakeTransport(FakeTransport):
@@ -145,6 +148,9 @@ def test_voicepack_rotation_and_controller_integration(tmp_settings: Settings, c
     d60.dp_to_code["35"] = "voice_data"
     d60.code_to_dp["volume_set"] = "26"
     d60.dp_to_code["26"] = "volume_set"
+
+    # Explicit round-robin rotation mode
+    vp.update_config({"selected_pack_id": "__rotate__", "dj_continuous": False})
 
     # First clean should auto-flash 01_bodies (rotating music packs only, skipping 00_r2d2_only)
     r1 = ctrl.perform_action("dev_d60s", "start", verify_delay_sec=0)

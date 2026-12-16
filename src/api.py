@@ -13,6 +13,7 @@ from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, Resp
 
 from src.config import BASE_DIR, ConfigStore, Settings
 from src.controller import VacuumController
+from src.map_engine import MapManager
 from src.media.player import AUDIO_EXTS, MediaOrchestrator
 from src.media.r2d2 import R2D2_EMOTION_CATALOG, synth_r2d2_emotion
 from src.media.spotify import SpotifyClient
@@ -20,11 +21,16 @@ from src.models import (
     ActionRequest,
     MediaSettingsRequest,
     NotificationSettingsRequest,
+    RoomCleanRequest,
     ScheduleCreateRequest,
     ScheduleToggleRequest,
+    SpotCleanRequest,
     UnjamSettingsRequest,
+    VirtualAreasRequest,
+    VirtualWallsRequest,
     VoicePackFlashRequest,
     VoicePackSettingsRequest,
+    ZoneCleanRequest,
 )
 from src.scheduler import CleaningScheduler
 from src.transport.base import VacuumTransport
@@ -109,6 +115,12 @@ def create_app(
     )
     media = MediaOrchestrator(cfg_settings, store, sp_client, ws_broadcast=ws_hub.broadcast)
     voicepack = VoicePackManager(cfg_settings, store)
+    map_mgr = MapManager(
+        data_dir=cfg_settings.data_dir,
+        region=cfg_settings.tuya_cloud_region,
+        client_id=cfg_settings.tuya_cloud_client_id,
+        secret=cfg_settings.tuya_cloud_secret,
+    )
     tr = transport or build_transport(cfg_settings)
 
     def build_state_payload() -> Dict[str, Any]:
@@ -124,6 +136,7 @@ def create_app(
             "media": media.status_dict(),
             "voicepack": voicepack.status_dict(),
             "unjam": app_cfg.get("unjam", {}),
+            "map_cloud_configured": map_mgr.cloud_configured,
             "r2d2_catalog": R2D2_EMOTION_CATALOG,
             "notifications": app_cfg.get("notifications", {}),
         }
@@ -138,6 +151,7 @@ def create_app(
         media=media,
         on_state_change=push_state,
         voicepack=voicepack,
+        map_manager=map_mgr,
     )
     scheduler = CleaningScheduler(store, controller)
 
@@ -162,6 +176,7 @@ def create_app(
     app.state.scheduler = scheduler
     app.state.media = media
     app.state.voicepack = voicepack
+    app.state.map_manager = map_mgr
     app.state.spotify = sp_client
 
     def require_pin(request: Request) -> None:
@@ -316,6 +331,64 @@ def create_app(
         store.save(cfg)
         push_state()
         return {"ok": True, "unjam": cfg["unjam"]}
+
+    # ---------- Apartment Map & Local LAN Zone/Room/Spot Cleaning (DP 15) ----------
+
+    @app.get("/api/map/{dev_id}", dependencies=[Depends(require_pin)])
+    def get_cached_map(dev_id: str):
+        if dev_id not in controller.devices:
+            raise HTTPException(status_code=404, detail="Device not found")
+        cached = map_mgr.load_cached_map(dev_id)
+        return {
+            "ok": True,
+            "has_map": cached is not None,
+            "cloud_configured": map_mgr.cloud_configured,
+            "map": cached,
+        }
+
+    @app.post("/api/map/{dev_id}/sync", dependencies=[Depends(require_pin)])
+    def sync_map_from_cloud(dev_id: str):
+        if dev_id not in controller.devices:
+            raise HTTPException(status_code=404, detail="Device not found")
+        ok, decoded, err = map_mgr.fetch_from_tuya_cloud(dev_id)
+        if not ok:
+            return {"ok": False, "error": err}
+        dev = controller.devices[dev_id]
+        controller.append_event("info", dev.name, dev.id, f"🗺️ Карта квартиры загружена ({decoded['width']}×{decoded['height']}, комнат: {len(decoded['rooms'])})")
+        push_state()
+        return {"ok": True, "map": decoded}
+
+    @app.post("/api/map/{dev_id}/import", dependencies=[Depends(require_pin)])
+    async def import_map_binary(dev_id: str, file: UploadFile = File(...)):
+        if dev_id not in controller.devices:
+            raise HTTPException(status_code=404, detail="Device not found")
+        raw = await file.read()
+        try:
+            decoded = map_mgr.import_raw_map(dev_id, raw)
+        except Exception as exc:
+            raise HTTPException(status_code=400, detail=f"Не удалось разобрать карту: {exc}")
+        push_state()
+        return {"ok": True, "map": decoded}
+
+    @app.post("/api/map/{dev_id}/clean_zones", dependencies=[Depends(require_pin)])
+    def api_clean_zones(dev_id: str, req: ZoneCleanRequest):
+        return controller.clean_zones(dev_id, req.zones, clean_times=req.clean_times)
+
+    @app.post("/api/map/{dev_id}/clean_rooms", dependencies=[Depends(require_pin)])
+    def api_clean_rooms(dev_id: str, req: RoomCleanRequest):
+        return controller.clean_rooms(dev_id, req.room_ids, clean_times=req.clean_times)
+
+    @app.post("/api/map/{dev_id}/goto_spot", dependencies=[Depends(require_pin)])
+    def api_goto_spot(dev_id: str, req: SpotCleanRequest):
+        return controller.goto_spot(dev_id, req.x, req.y)
+
+    @app.post("/api/map/{dev_id}/virtual_areas", dependencies=[Depends(require_pin)])
+    def api_virtual_areas(dev_id: str, req: VirtualAreasRequest):
+        return controller.set_virtual_areas(dev_id, req.areas)
+
+    @app.post("/api/map/{dev_id}/virtual_walls", dependencies=[Depends(require_pin)])
+    def api_virtual_walls(dev_id: str, req: VirtualWallsRequest):
+        return controller.set_virtual_walls(dev_id, req.walls)
 
     # ---------- Media: R2-D2 + Rock + Spotify OAuth ----------
 
