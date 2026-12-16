@@ -1,6 +1,6 @@
 {
   "repo": "NickTrofimov/vac",
-  "cdn_ref": "main",
+  "cdn_ref": "71a6e266d65f3689a859ccbe3a28640bb453f76f",
   "sample_rate": 8000,
   "packs": [
     {
@@ -12,7 +12,7 @@
       "duration_sec": 202.7,
       "sample_rate": 8000,
       "has_music": true,
-      "cdn_url": "https://cdn.jsdelivr.net/gh/NickTrofimov/vac@main/voice_packs/01_bodies.tar.gz"
+      "cdn_url": "https://cdn.jsdelivr.net/gh/NickTrofimov/vac@71a6e266d65f3689a859ccbe3a28640bb453f76f/voice_packs/01_bodies.tar.gz"
     },
     {
       "id": "02_firestarter",
@@ -23,7 +23,7 @@
       "duration_sec": 212.7,
       "sample_rate": 8000,
       "has_music": true,
-      "cdn_url": "https://cdn.jsdelivr.net/gh/NickTrofimov/vac@main/voice_packs/02_firestarter.tar.gz"
+      "cdn_url": "https://cdn.jsdelivr.net/gh/NickTrofimov/vac@71a6e266d65f3689a859ccbe3a28640bb453f76f/voice_packs/02_firestarter.tar.gz"
     },
     {
       "id": "03_tuman",
@@ -34,7 +34,7 @@
       "duration_sec": 206.7,
       "sample_rate": 8000,
       "has_music": true,
-      "cdn_url": "https://cdn.jsdelivr.net/gh/NickTrofimov/vac@main/voice_packs/03_tuman.tar.gz"
+      "cdn_url": "https://cdn.jsdelivr.net/gh/NickTrofimov/vac@71a6e266d65f3689a859ccbe3a28640bb453f76f/voice_packs/03_tuman.tar.gz"
     },
     {
       "id": "04_rap_god",
@@ -45,7 +45,7 @@
       "duration_sec": 210.7,
       "sample_rate": 8000,
       "has_music": true,
-      "cdn_url": "https://cdn.jsdelivr.net/gh/NickTrofimov/vac@main/voice_packs/04_rap_god.tar.gz"
+      "cdn_url": "https://cdn.jsdelivr.net/gh/NickTrofimov/vac@71a6e266d65f3689a859ccbe3a28640bb453f76f/voice_packs/04_rap_god.tar.gz"
     },
     {
       "id": "05_meladze_krasivo",
@@ -56,7 +56,7 @@
       "duration_sec": 210.7,
       "sample_rate": 8000,
       "has_music": true,
-      "cdn_url": "https://cdn.jsdelivr.net/gh/NickTrofimov/vac@main/voice_packs/05_meladze_krasivo.tar.gz"
+      "cdn_url": "https://cdn.jsdelivr.net/gh/NickTrofimov/vac@71a6e266d65f3689a859ccbe3a28640bb453f76f/voice_packs/05_meladze_krasivo.tar.gz"
     },
     {
       "id": "00_r2d2_only",
@@ -67,7 +67,7 @@
       "duration_sec": 0.6,
       "sample_rate": 8000,
       "has_music": false,
-      "cdn_url": "https://cdn.jsdelivr.net/gh/NickTrofimov/vac@main/voice_packs/00_r2d2_only.tar.gz"
+      "cdn_url": "https://cdn.jsdelivr.net/gh/NickTrofimov/vac@71a6e266d65f3689a859ccbe3a28640bb453f76f/voice_packs/00_r2d2_only.tar.gz"
     }
   ]
 }
