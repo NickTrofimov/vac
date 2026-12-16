@@ -11,6 +11,7 @@ from pydantic import BaseModel, Field
 
 ACTIVE_CLEANING_STATUSES = frozenset(
     {
+        "smart",
         "cleaning",
         "smart_clean",
         "zone_clean",
@@ -23,6 +24,7 @@ ACTIVE_CLEANING_STATUSES = frozenset(
 
 STATUS_LABELS: Dict[str, str] = {
     "standby": "Ожидание",
+    "smart": "Убирает (Авто)",
     "cleaning": "Убирает",
     "smart_clean": "Авто-уборка",
     "zone_clean": "Уборка зоны",
