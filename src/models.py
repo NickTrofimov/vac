@@ -220,6 +220,7 @@ class VacuumDevice:
             "mode": self.state.get("mode"),
             "suction": self.state.get("suction"),
             "cistern": self.state.get("cistern"),
+            "volume_set": self.state.get("volume_set"),
             "clean_time": self.state.get("clean_time"),
             "clean_area": self.state.get("clean_area"),
             "fault_raw": int(self.state.get("fault") or 0),
@@ -237,6 +238,8 @@ class VacuumDevice:
                 "has_dust_collection": "dust_collection_switch" in self.code_to_dp,
                 "has_seek": "seek" in self.code_to_dp,
                 "has_reset_map": "reset_map" in self.code_to_dp,
+                "has_voice_data": "voice_data" in self.code_to_dp,
+                "has_volume": "volume_set" in self.code_to_dp,
                 "suction_options": self.suction_options,
                 "cistern_options": self.cistern_options,
             },
@@ -285,3 +288,15 @@ class NotificationSettingsRequest(BaseModel):
     telegram_enabled: bool = False
     telegram_bot_token: str = ""
     telegram_chat_id: str = ""
+
+
+class VoicePackSettingsRequest(BaseModel):
+    enabled: bool = True
+    selected_pack_id: str = "__rotate__"
+    robot_volume: int = Field(default=100, ge=0, le=100)
+
+
+class VoicePackFlashRequest(BaseModel):
+    device_id: str
+    pack_id: str
+    start_after: bool = False

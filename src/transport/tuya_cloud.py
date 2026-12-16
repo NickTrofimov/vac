@@ -122,3 +122,23 @@ class HybridTransport(VacuumTransport):
                 return True, None
             return False, err_c
         return False, "Робот недоступен по LAN и Cloud не настроен"
+
+    def flash_voice_pack(
+        self,
+        device: VacuumDevice,
+        voice_id: int,
+        payload_b64: str,
+        timeout_sec: float = 45.0,
+    ) -> Tuple[bool, Optional[str]]:
+        if device.ip:
+            ok, err = self.lan.flash_voice_pack(device, voice_id, payload_b64, timeout_sec=timeout_sec)
+            if ok:
+                device.transport_used = "lan"
+                return True, None
+        if self.cloud.configured:
+            ok_c, err_c = self.cloud.send_codes(device, {"voice_data": payload_b64})
+            if ok_c:
+                device.transport_used = "cloud"
+                return True, None
+            return False, err_c
+        return False, "Не удалось загрузить голосовой пакет по LAN и Cloud не настроен"

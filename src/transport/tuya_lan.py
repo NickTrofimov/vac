@@ -185,3 +185,66 @@ class TuyaLanTransport(VacuumTransport):
                 return True, None
             except Exception as exc:
                 return False, str(exc)
+
+    def flash_voice_pack(
+        self,
+        device: VacuumDevice,
+        voice_id: int,
+        payload_b64: str,
+        timeout_sec: float = 45.0,
+    ) -> Tuple[bool, Optional[str]]:
+        """Send DP 35 voice_data over persistent LAN socket and wait for status=3 (active)."""
+        from src.voicepack import VOICE_STATUS_LABELS, decode_voice_0x35
+
+        dp_id = device.code_to_dp.get("voice_data")
+        if not dp_id:
+            return False, "Устройство не поддерживает DP voice_data"
+
+        with self._lock_for(device.id):
+            if not device.ip:
+                return False, "IP робота не найден в локальной сети"
+            cli = self._make_client(device, device.ip, device.version, timeout=4.0)
+            cli.set_socketPersistent(True)
+            try:
+                res = cli.set_value(dp_id, payload_b64, nowait=False)
+                if isinstance(res, dict) and res.get("Error"):
+                    return False, str(res["Error"])
+
+                # Check immediate reply in case robot already pushed status
+                def _check_pkt(pkt: Any) -> Optional[Tuple[bool, Optional[str]]]:
+                    if not isinstance(pkt, dict):
+                        return None
+                    dps = pkt.get("dps") or (pkt.get("data") or {}).get("dps") or {}
+                    if dp_id not in dps:
+                        return None
+                    dec = decode_voice_0x35(str(dps[dp_id]))
+                    if not dec or dec[0] != voice_id:
+                        return None
+                    _, st_code, prog = dec
+                    if st_code == 3:
+                        device.online = True
+                        device.last_seen = time.time()
+                        return True, None
+                    if st_code in (0, 4):
+                        return False, f"Робот отклонил пакет (status={st_code}: {VOICE_STATUS_LABELS.get(st_code, '?')}, prog={prog})"
+                    return None
+
+                immediate = _check_pkt(res)
+                if immediate is not None:
+                    return immediate
+
+                deadline = time.time() + max(5.0, timeout_sec)
+                while time.time() < deadline:
+                    pkt = cli.receive()
+                    checked = _check_pkt(pkt)
+                    if checked is not None:
+                        return checked
+                    time.sleep(0.15)
+                return False, f"Таймаут активации голосового пакета ({int(timeout_sec)}с)"
+            except Exception as exc:
+                return False, str(exc)
+            finally:
+                try:
+                    cli.close()
+                except Exception:
+                    pass

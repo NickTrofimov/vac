@@ -14,6 +14,7 @@ from src.media.player import MediaOrchestrator
 from src.models import ACTIVE_CLEANING_STATUSES, STATUS_LABELS, VacuumDevice
 from src.transport.base import VacuumTransport
 from src.transport.tuya_lan import TuyaLanTransport
+from src.voicepack import VoicePackManager
 
 
 class VacuumController:
@@ -24,12 +25,14 @@ class VacuumController:
         transport: VacuumTransport,
         media: MediaOrchestrator,
         on_state_change: Optional[Callable[[], None]] = None,
+        voicepack: Optional[VoicePackManager] = None,
     ):
         self.settings = settings
         self.config_store = config_store
         self.transport = transport
         self.media = media
         self.on_state_change = on_state_change
+        self.voicepack = voicepack
 
         self.devices: Dict[str, VacuumDevice] = {}
         self._events_lock = threading.Lock()
@@ -257,6 +260,20 @@ class VacuumController:
             self._notify_state_change()
             return {"ok": ok, "error": err, "device": dev.to_dict()}
 
+        if action == "volume":
+            if "volume_set" not in dev.code_to_dp:
+                return {"ok": False, "error": "Громкость не поддерживается этой моделью"}
+            try:
+                vol = max(0, min(100, int(value)))
+            except (TypeError, ValueError):
+                return {"ok": False, "error": "Громкость должна быть числом 0..100"}
+            ok, err = self.transport.send_codes(dev, {"volume_set": vol})
+            if ok and self.voicepack:
+                self.voicepack.update_config({"robot_volume": vol})
+            self.append_event("info" if ok else "error", dev.name, dev.id, f"Громкость динамика -> {vol}%: {'OK' if ok else err}")
+            self._notify_state_change()
+            return {"ok": ok, "error": err, "device": dev.to_dict()}
+
         return {"ok": False, "error": f"Неизвестная команда: {action}"}
 
     def start_cleaning_reliable(
@@ -285,6 +302,22 @@ class VacuumController:
             self.send_alert(f"{dev.name}: не удалось запустить уборку", msg)
             self._notify_state_change()
             return {"ok": False, "error": msg, "device": dev.to_dict()}
+
+        # Auto-rotate & flash R2-D2 + Rock voice pack directly to robot's built-in speaker before starting!
+        if self.voicepack is not None:
+            vp_res = self.voicepack.prepare_for_cleaning(dev, self.transport)
+            if not vp_res.get("skipped"):
+                if vp_res.get("ok"):
+                    pack_label = vp_res.get("pack_name") or vp_res.get("pack_id") or ""
+                    note = "уже в памяти" if vp_res.get("reused") else "залит в динамик робота"
+                    self.append_event("info", dev.name, dev.id, f"🎵 Трек «{pack_label}» ({note})")
+                else:
+                    self.append_event(
+                        "warn",
+                        dev.name,
+                        dev.id,
+                        f"Не удалось обновить трек в динамике ({vp_res.get('error')}) — запускаю уборку с текущим",
+                    )
 
         last_err = ""
         for attempt in range(1, 4):

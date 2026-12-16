@@ -21,11 +21,14 @@ from src.models import (
     NotificationSettingsRequest,
     ScheduleCreateRequest,
     ScheduleToggleRequest,
+    VoicePackFlashRequest,
+    VoicePackSettingsRequest,
 )
 from src.scheduler import CleaningScheduler
 from src.transport.base import VacuumTransport
 from src.transport.tuya_cloud import HybridTransport, TuyaCloudTransport
 from src.transport.tuya_lan import TuyaLanTransport, get_local_ip
+from src.voicepack import VoicePackManager
 
 WEB_INDEX = BASE_DIR / "web" / "index.html"
 
@@ -103,6 +106,7 @@ def create_app(
         tokens_file=cfg_settings.spotify_tokens_file,
     )
     media = MediaOrchestrator(cfg_settings, store, sp_client, ws_broadcast=ws_hub.broadcast)
+    voicepack = VoicePackManager(cfg_settings, store)
     tr = transport or build_transport(cfg_settings)
 
     def build_state_payload() -> Dict[str, Any]:
@@ -116,6 +120,7 @@ def create_app(
             "schedules": scheduler.list_schedules(),
             "events": controller.recent_events(60),
             "media": media.status_dict(),
+            "voicepack": voicepack.status_dict(),
             "notifications": app_cfg.get("notifications", {}),
         }
 
@@ -128,6 +133,7 @@ def create_app(
         transport=tr,
         media=media,
         on_state_change=push_state,
+        voicepack=voicepack,
     )
     scheduler = CleaningScheduler(store, controller)
 
@@ -151,6 +157,7 @@ def create_app(
     app.state.controller = controller
     app.state.scheduler = scheduler
     app.state.media = media
+    app.state.voicepack = voicepack
     app.state.spotify = sp_client
 
     def require_pin(request: Request) -> None:
@@ -243,6 +250,53 @@ def create_app(
             raise HTTPException(status_code=404, detail="Schedule not found")
         push_state()
         return {"ok": True}
+
+    # ---------- On-Robot Speaker Voice Packs (D60S MAX DP 35) ----------
+
+    @app.get("/api/voicepacks", dependencies=[Depends(require_pin)])
+    def list_voicepacks():
+        return {"ok": True, "voicepack": voicepack.status_dict()}
+
+    @app.post("/api/voicepacks/settings", dependencies=[Depends(require_pin)])
+    def update_voicepack_settings(req: VoicePackSettingsRequest):
+        voicepack.update_config(req.model_dump())
+        push_state()
+        return {"ok": True, "voicepack": voicepack.status_dict()}
+
+    @app.post("/api/voicepacks/flash", dependencies=[Depends(require_pin)])
+    def flash_voicepack(req: VoicePackFlashRequest):
+        dev = controller.devices.get(req.device_id)
+        if not dev:
+            raise HTTPException(status_code=404, detail="Device not found")
+        pack_id = req.pack_id
+        if pack_id == "__rotate__":
+            picked = voicepack.pick_next_pack()
+            if not picked:
+                raise HTTPException(status_code=400, detail="Нет доступных голосовых пакетов")
+            pack_id = picked["id"]
+        res = voicepack.flash_pack(dev, tr, pack_id)
+        controller.append_event(
+            "info" if res.get("ok") else "error",
+            dev.name,
+            dev.id,
+            f"Заливка трека «{res.get('pack_name', pack_id)}»: {'OK' if res.get('ok') else res.get('error')}",
+        )
+        if res.get("ok"):
+            vp_cfg = voicepack.get_config()
+            if "volume_set" in dev.code_to_dp:
+                tr.send_codes(dev, {"volume_set": int(vp_cfg.get("robot_volume", 100))})
+            if req.start_after:
+                start_res = controller.start_cleaning_reliable(dev, source="voicepack_flash")
+                res["start_result"] = start_res
+        push_state()
+        return res
+
+    @app.get("/api/voicepacks/files/{filename}")
+    def serve_voicepack_file(filename: str):
+        target = cfg_settings.voice_packs_dir / Path(filename).name
+        if not target.exists() or target.suffix != ".gz":
+            raise HTTPException(status_code=404, detail="Voice pack file not found")
+        return FileResponse(target, media_type="application/gzip")
 
     # ---------- Media: R2-D2 + Rock + Spotify OAuth ----------
 

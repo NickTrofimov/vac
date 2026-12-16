@@ -49,14 +49,24 @@ class Settings:
     tuya_cloud_region: str
     tuya_cloud_client_id: str
     tuya_cloud_secret: str
+    # On-robot D60S MAX voice packs (DP 35)
+    voice_packs_dir: Path = BASE_DIR / "voice_packs"
+    public_base_url: str = ""
 
     @classmethod
-    def from_env(cls, data_dir: Path | None = None, media_dir: Path | None = None) -> "Settings":
+    def from_env(
+        cls,
+        data_dir: Path | None = None,
+        media_dir: Path | None = None,
+        voice_packs_dir: Path | None = None,
+    ) -> "Settings":
         d_dir = data_dir or Path(os.getenv("DATA_DIR", str(BASE_DIR / "data")))
         m_dir = media_dir or Path(os.getenv("MEDIA_DIR", str(BASE_DIR / "media")))
+        vp_dir = voice_packs_dir or Path(os.getenv("VOICE_PACKS_DIR", str(BASE_DIR / "voice_packs")))
         d_dir.mkdir(parents=True, exist_ok=True)
         (m_dir / "music").mkdir(parents=True, exist_ok=True)
         (m_dir / "r2d2").mkdir(parents=True, exist_ok=True)
+        vp_dir.mkdir(parents=True, exist_ok=True)
         port = int(os.getenv("PORT", "8799"))
         return cls(
             host=os.getenv("HOST", "0.0.0.0"),
@@ -76,6 +86,8 @@ class Settings:
             tuya_cloud_region=os.getenv("TUYA_CLOUD_REGION", "us").strip(),
             tuya_cloud_client_id=os.getenv("TUYA_CLOUD_CLIENT_ID", "").strip(),
             tuya_cloud_secret=os.getenv("TUYA_CLOUD_SECRET", "").strip(),
+            voice_packs_dir=vp_dir,
+            public_base_url=os.getenv("PUBLIC_BASE_URL", "").strip(),
         )
 
     @property
@@ -110,20 +122,27 @@ class Settings:
 def default_app_config() -> Dict[str, Any]:
     return {
         "schedules": [],
+        "voicepack": {
+            "enabled": True,
+            "selected_pack_id": "__rotate__",  # "__rotate__" | specific pack id
+            "last_pack_id": "",
+            "last_voice_id": 4,
+            "robot_volume": 100,
+        },
         "media": {
-            "r2d2_enabled": True,
+            "r2d2_enabled": False,
             "r2d2_on_start": True,
             "r2d2_on_finish": True,
             "r2d2_on_error": True,
             "r2d2_volume": 0.9,
-            "music_enabled": True,
-            "music_backend": "spotify",  # "spotify" | "local" | "browser"
+            "music_enabled": False,
+            "music_backend": "local",  # "spotify" | "local" | "browser"
             "music_volume": 0.55,
             "local_track": "__shuffle__",
             "spotify_device_id": "",
             "spotify_playlist_url": "https://open.spotify.com/playlist/37i9dQZF1DXcF6B6QPhFDv",  # Classic Rock
-            "server_audio_enabled": True,
-            "browser_audio_enabled": True,
+            "server_audio_enabled": False,
+            "browser_audio_enabled": False,
         },
         "notifications": {
             "macos_enabled": False,
@@ -151,7 +170,7 @@ class ConfigStore:
                 return base
             try:
                 saved = json.loads(self.path.read_text(encoding="utf-8"))
-                for section in ("media", "notifications"):
+                for section in ("voicepack", "media", "notifications"):
                     if isinstance(saved.get(section), dict):
                         base[section].update(saved[section])
                 if isinstance(saved.get("schedules"), list):

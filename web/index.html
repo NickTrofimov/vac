@@ -249,7 +249,40 @@
 
     <!-- PANEL 3: R2-D2 & ROCK -->
     <section class="panel" id="p-media">
-      <div class="grid-2">
+      <!-- PRIMARY CARD: ON-ROBOT BUILT-IN SPEAKER -->
+      <div class="card online" style="margin-bottom:14px;">
+        <div class="card-hdr">
+          <div>
+            <strong>🔊 Встроенный динамик пылесоса (R2-D2 + Музыка)</strong>
+            <div class="sub">Звуки R2-D2 и твои треки заливаются прямо в память D60S MAX (DP 35) и играют из его динамика</div>
+          </div>
+          <span class="badge badge-on" id="vpActiveBadge">Готов</span>
+        </div>
+
+        <label class="chk"><input type="checkbox" id="vpEnabled" /> Автоматически обновлять трек в динамике пылесоса перед каждой уборкой</label>
+
+        <div class="row">
+          <select id="vpDevice" style="min-width:140px;"></select>
+          <select id="vpSelect" style="flex:1;"></select>
+        </div>
+
+        <div class="row">
+          <span class="sub">Громкость динамика пылесоса: <strong id="vpVolVal">100%</strong></span>
+          <input type="range" id="vpVol" min="0" max="100" step="5" value="100" oninput="document.getElementById('vpVolVal').textContent=this.value+'%'" style="flex:1;max-width:220px;" />
+        </div>
+
+        <div class="row">
+          <button class="btn-primary btn-sm" onclick="saveVoicePack()">💾 Сохранить</button>
+          <button class="btn-spotify btn-sm" id="vpFlashBtn" onclick="flashVoicePack(false)">⚡ Залить в пылесос сейчас</button>
+          <button class="btn-warn btn-sm" id="vpFlashStartBtn" onclick="flashVoicePack(true)">🚀 Залить и начать уборку</button>
+        </div>
+
+        <div class="list" id="vpPacksList"></div>
+      </div>
+
+      <details style="margin-bottom:14px;">
+        <summary style="cursor:pointer; color:var(--muted); font-size:13px; padding:6px 2px;">Дополнительно: внешний звук (Spotify Connect / динамик сервера / браузер)</summary>
+        <div class="grid-2" style="margin-top:10px;">
         <!-- R2-D2 CARD -->
         <div class="card">
           <div class="card-hdr">
@@ -341,7 +374,8 @@
             <button class="btn-sec btn-sm" onclick="musicAction('stop')">⏹ Стоп</button>
           </div>
         </div>
-      </div>
+        </div>
+      </details>
 
       <!-- NOTIFICATIONS -->
       <div class="card card-sp">
@@ -413,6 +447,18 @@
           ? `<div class="seg"><span class="seg-lbl">Вода:</span>${cap.cistern_options.map(o =>
               `<button class="seg-b ${d.cistern===o?"active":""}" ${!d.online?"disabled":""} onclick="act('${d.id}','cistern','${o}')">${o}</button>`
             ).join("")}</div>` : "";
+        const volHtml = cap.has_volume
+          ? `<div class="seg"><span class="seg-lbl">Динамик:</span>${[0, 50, 80, 100].map(v =>
+              `<button class="seg-b ${d.volume_set===v?"active":""}" ${!d.online?"disabled":""} onclick="act('${d.id}','volume',${v})">${v}%</button>`
+            ).join("")}</div>` : "";
+        const vpInfo = (cap.has_voice_data && state && state.voicepack)
+          ? (() => {
+              const vp = state.voicepack;
+              const cur = (vp.packs || []).find(p => p.id === vp.last_pack_id);
+              const label = cur ? cur.name : (vp.selected_pack_id === "__rotate__" ? "Авто-ротация 5 треков" : vp.selected_pack_id);
+              return `<div class="sub" style="margin-top:8px;">🎵 В динамике: <strong style="color:var(--text);">${label}</strong>${vp.selected_pack_id === "__rotate__" ? " • 🔄 авто-смена" : ""}</div>`;
+            })()
+          : "";
 
         return `
           <div class="card ${d.online ? "online" : ""}">
@@ -443,7 +489,7 @@
               ${cap.has_dust_collection ? `<button class="btn-sec" ${!d.online?"disabled":""} onclick="act('${d.id}','empty_dust')">💨 Пыль в базу</button>` : `<button class="btn-sec" onclick="act('${d.id}','refresh')">⟳ Обновить</button>`}
               ${cap.has_reset_map ? `<button class="btn-warn span-2" ${!d.online?"disabled":""} onclick="confirmResetMap('${d.id}','${d.name}')">🗺️ Сбросить старую карту (после переноса базы)</button>` : ""}
             </div>
-            ${sucHtml}${cisHtml}
+            ${sucHtml}${cisHtml}${volHtml}${vpInfo}
           </div>`;
       }).join("");
 
@@ -550,6 +596,92 @@
       if (sp.connected) loadSpotifyDevices(c.spotify_device_id);
     }
 
+    let vpHydrated = false;
+    function renderVoicePack(vp, devs, force = false) {
+      if (!vp) return;
+      const packs = vp.packs || [];
+      const curPack = packs.find(p => p.id === vp.last_pack_id);
+      const badge = document.getElementById("vpActiveBadge");
+      if (vp.flashing) {
+        badge.className = "badge badge-warn";
+        badge.textContent = "⏳ Заливается в робота...";
+      } else if (curPack) {
+        badge.className = "badge badge-on";
+        badge.textContent = "В роботе: " + curPack.name;
+      } else {
+        badge.className = "badge badge-off";
+        badge.textContent = packs.length ? "Готов (" + packs.length + " треков)" : "Нет пакетов";
+      }
+
+      const devSel = document.getElementById("vpDevice");
+      const vpDevs = (devs || []).filter(d => (d.capabilities || {}).has_voice_data);
+      const devList = vpDevs.length ? vpDevs : (devs || []);
+      if (devSel.options.length !== devList.length) {
+        devSel.innerHTML = devList.map(d => `<option value="${d.id}">${d.name}${d.online ? "" : " (офлайн)"}</option>`).join("");
+      }
+
+      document.getElementById("vpPacksList").innerHTML = packs.map(p => {
+        const isCur = p.id === vp.last_pack_id;
+        const mb = p.size_bytes ? (p.size_bytes / 1024 / 1024).toFixed(2) + " МБ" : "";
+        return `
+          <div class="item">
+            <div>
+              <div><strong>${p.name}</strong> ${isCur ? '<span class="badge badge-on" style="margin-left:6px;">сейчас в роботе</span>' : ""}</div>
+              <div class="sub">${p.duration_sec ? p.duration_sec + " сек" : ""} ${mb ? "• " + mb : ""}</div>
+            </div>
+            <button class="btn-sec btn-sm" ${vp.flashing ? "disabled" : ""} onclick="flashSpecificPack('${p.id}')">⚡ Залить</button>
+          </div>`;
+      }).join("");
+
+      if (vpHydrated && !force) return;
+      vpHydrated = true;
+      document.getElementById("vpEnabled").checked = vp.enabled !== false;
+      const sel = document.getElementById("vpSelect");
+      sel.innerHTML = `<option value="__rotate__">🔄 Авто-ротация (все треки по кругу)</option>` +
+        packs.map(p => `<option value="${p.id}">${p.name}</option>`).join("");
+      sel.value = vp.selected_pack_id || "__rotate__";
+      const vol = vp.robot_volume ?? 100;
+      document.getElementById("vpVol").value = vol;
+      document.getElementById("vpVolVal").textContent = vol + "%";
+    }
+
+    async function saveVoicePack() {
+      const payload = {
+        enabled: document.getElementById("vpEnabled").checked,
+        selected_pack_id: document.getElementById("vpSelect").value,
+        robot_volume: parseInt(document.getElementById("vpVol").value, 10),
+      };
+      const res = await apiFetch("/api/voicepacks/settings", {
+        method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(payload)
+      });
+      if (res.ok) { toast("Настройки динамика пылесоса сохранены"); await refreshState(true); }
+    }
+
+    async function flashSpecificPack(packId, startAfter = false) {
+      const devId = document.getElementById("vpDevice").value;
+      if (!devId) return toast("Робот не выбран");
+      const btn1 = document.getElementById("vpFlashBtn");
+      const btn2 = document.getElementById("vpFlashStartBtn");
+      btn1.disabled = true; btn2.disabled = true;
+      toast("⏳ Заливаю трек в память пылесоса (~15–20 сек)...");
+      try {
+        const res = await apiFetch("/api/voicepacks/flash", {
+          method: "POST", headers: {"Content-Type": "application/json"},
+          body: JSON.stringify({device_id: devId, pack_id: packId, start_after: startAfter})
+        });
+        const d = await res.json();
+        toast(d.ok ? (`✅ Залито: ${d.pack_name}` + (startAfter ? " — старт уборки!" : "")) : ("Ошибка: " + (d.error || d.detail || "сбой")));
+        await refreshState(true);
+      } finally {
+        btn1.disabled = false; btn2.disabled = false;
+      }
+    }
+
+    async function flashVoicePack(startAfter) {
+      await saveVoicePack();
+      await flashSpecificPack(document.getElementById("vpSelect").value, startAfter);
+    }
+
     function applyState(data, forceMedia = false) {
       state = data;
       document.getElementById("hdrSub").textContent = `Транспорт: ${data.transport_mode.toUpperCase()} • ${data.devices.filter(d=>d.online).length}/${data.devices.length} онлайн`;
@@ -558,6 +690,7 @@
       renderDevices(data.devices);
       renderSchedules(data.schedules, data.devices);
       renderEvents(data.events);
+      renderVoicePack(data.voicepack, data.devices, forceMedia);
       renderMedia(data.media, forceMedia);
 
       if (!notifHydrated && data.notifications) {

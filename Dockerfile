@@ -2,8 +2,9 @@ FROM python:3.11-slim
 
 WORKDIR /app
 
-# Optional audio player (mpv) if running on a Raspberry Pi / home server with speakers
+# Audio tooling (ffmpeg for on-robot WAV voicepack building, mpv optional for external speakers)
 RUN apt-get update && apt-get install -y --no-install-recommends \
+    ffmpeg \
     mpv \
     iputils-ping \
     && rm -rf /var/lib/apt/lists/*
@@ -13,12 +14,14 @@ RUN pip install --no-cache-dir -r requirements.txt
 
 COPY src ./src
 COPY web ./web
+COPY voice_packs ./voice_packs
 COPY fetch_keys.py ./fetch_keys.py
 
 ENV HOST=0.0.0.0
 ENV PORT=8799
 ENV DATA_DIR=/app/data
 ENV MEDIA_DIR=/app/media
+ENV VOICE_PACKS_DIR=/app/voice_packs
 
 EXPOSE 8799
 
