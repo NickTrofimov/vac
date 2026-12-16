@@ -1,0 +1,363 @@
+"""FastAPI REST + WebSocket backend for Sheliki Control v2."""
+from __future__ import annotations
+
+import asyncio
+import json
+import re
+from contextlib import asynccontextmanager
+from pathlib import Path
+from typing import Any, Dict, Optional, Set
+
+from fastapi import Depends, FastAPI, File, HTTPException, Request, UploadFile, WebSocket, WebSocketDisconnect
+from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
+
+from src.config import BASE_DIR, ConfigStore, Settings
+from src.controller import VacuumController
+from src.media.player import AUDIO_EXTS, MediaOrchestrator
+from src.media.spotify import SpotifyClient
+from src.models import (
+    ActionRequest,
+    MediaSettingsRequest,
+    NotificationSettingsRequest,
+    ScheduleCreateRequest,
+    ScheduleToggleRequest,
+)
+from src.scheduler import CleaningScheduler
+from src.transport.base import VacuumTransport
+from src.transport.tuya_cloud import HybridTransport, TuyaCloudTransport
+from src.transport.tuya_lan import TuyaLanTransport, get_local_ip
+
+WEB_INDEX = BASE_DIR / "web" / "index.html"
+
+
+def _safe_filename(name: str) -> str:
+    clean = re.sub(r"[^a-zA-Z0-9а-яА-ЯёЁ._-]", "_", Path(name).name)
+    return clean[:120] or "track.mp3"
+
+
+class WsHub:
+    """Thread-safe WebSocket broadcaster bridged into FastAPI's asyncio event loop."""
+
+    def __init__(self):
+        self.clients: Set[WebSocket] = set()
+        self.loop: Optional[asyncio.AbstractEventLoop] = None
+
+    def bind_loop(self, loop: asyncio.AbstractEventLoop) -> None:
+        self.loop = loop
+
+    async def connect(self, ws: WebSocket) -> None:
+        await ws.accept()
+        self.clients.add(ws)
+
+    def disconnect(self, ws: WebSocket) -> None:
+        self.clients.discard(ws)
+
+    async def _send_all(self, payload: Dict[str, Any]) -> None:
+        dead = []
+        txt = json.dumps(payload, ensure_ascii=False)
+        for ws in list(self.clients):
+            try:
+                await ws.send_text(txt)
+            except Exception:
+                dead.append(ws)
+        for ws in dead:
+            self.clients.discard(ws)
+
+    def broadcast(self, payload: Dict[str, Any]) -> None:
+        if not self.clients or not self.loop or self.loop.is_closed():
+            return
+        try:
+            asyncio.run_coroutine_threadsafe(self._send_all(payload), self.loop)
+        except Exception:
+            pass
+
+
+def build_transport(settings: Settings) -> VacuumTransport:
+    lan = TuyaLanTransport(cache_file=settings.network_cache_file)
+    cloud = TuyaCloudTransport(
+        region=settings.tuya_cloud_region,
+        client_id=settings.tuya_cloud_client_id,
+        secret=settings.tuya_cloud_secret,
+    )
+    if settings.transport_mode == "cloud":
+        return cloud
+    if settings.transport_mode == "hybrid":
+        return HybridTransport(lan, cloud)
+    return lan
+
+
+def create_app(
+    settings: Optional[Settings] = None,
+    transport: Optional[VacuumTransport] = None,
+    spotify: Optional[SpotifyClient] = None,
+    start_background: bool = True,
+) -> FastAPI:
+    cfg_settings = settings or Settings.from_env()
+    store = ConfigStore(cfg_settings.state_file)
+    ws_hub = WsHub()
+
+    sp_client = spotify or SpotifyClient(
+        client_id=cfg_settings.spotify_client_id,
+        client_secret=cfg_settings.spotify_client_secret,
+        redirect_uri=cfg_settings.spotify_redirect_uri,
+        tokens_file=cfg_settings.spotify_tokens_file,
+    )
+    media = MediaOrchestrator(cfg_settings, store, sp_client, ws_broadcast=ws_hub.broadcast)
+    tr = transport or build_transport(cfg_settings)
+
+    def build_state_payload() -> Dict[str, Any]:
+        app_cfg = store.load()
+        return {
+            "server_ip": get_local_ip(),
+            "port": cfg_settings.port,
+            "transport_mode": cfg_settings.transport_mode,
+            "auth_required": bool(cfg_settings.app_pin),
+            "devices": [d.to_dict() for d in controller.devices.values()],
+            "schedules": scheduler.list_schedules(),
+            "events": controller.recent_events(60),
+            "media": media.status_dict(),
+            "notifications": app_cfg.get("notifications", {}),
+        }
+
+    def push_state() -> None:
+        ws_hub.broadcast({"type": "state", "data": build_state_payload()})
+
+    controller = VacuumController(
+        settings=cfg_settings,
+        config_store=store,
+        transport=tr,
+        media=media,
+        on_state_change=push_state,
+    )
+    scheduler = CleaningScheduler(store, controller)
+
+    @asynccontextmanager
+    async def lifespan(_app: FastAPI):
+        ws_hub.bind_loop(asyncio.get_running_loop())
+        if start_background:
+            controller.start_watchdog()
+            scheduler.start()
+        yield
+        media.stop_music()
+        if start_background:
+            scheduler.stop()
+            controller.stop_watchdog()
+
+    app = FastAPI(title="Sheliki Control v2", lifespan=lifespan)
+
+    # Expose internals for testing/introspection
+    app.state.settings = cfg_settings
+    app.state.store = store
+    app.state.controller = controller
+    app.state.scheduler = scheduler
+    app.state.media = media
+    app.state.spotify = sp_client
+
+    def require_pin(request: Request) -> None:
+        if not cfg_settings.app_pin:
+            return
+        supplied = (
+            request.headers.get("X-App-Pin")
+            or request.query_params.get("pin")
+            or request.cookies.get("sheliki_pin")
+            or ""
+        )
+        if supplied != cfg_settings.app_pin:
+            raise HTTPException(status_code=401, detail="Invalid or missing APP_PIN")
+
+    @app.get("/api/health")
+    def health():
+        return {
+            "ok": True,
+            "transport": cfg_settings.transport_mode,
+            "devices_count": len(controller.devices),
+            "online_count": sum(1 for d in controller.devices.values() if d.online),
+        }
+
+    @app.post("/api/auth/login")
+    async def pin_login(request: Request):
+        body = await request.json()
+        pin = str(body.get("pin", "")).strip()
+        if cfg_settings.app_pin and pin != cfg_settings.app_pin:
+            raise HTTPException(status_code=401, detail="Неверный PIN")
+        resp = JSONResponse({"ok": True})
+        if cfg_settings.app_pin:
+            resp.set_cookie("sheliki_pin", pin, httponly=True, samesite="lax", max_age=86400 * 30)
+        return resp
+
+    @app.get("/")
+    def index():
+        return FileResponse(WEB_INDEX)
+
+    @app.websocket("/ws")
+    async def ws_endpoint(ws: WebSocket):
+        if cfg_settings.app_pin:
+            pin = ws.query_params.get("pin") or ws.cookies.get("sheliki_pin") or ""
+            if pin != cfg_settings.app_pin:
+                await ws.close(code=4401)
+                return
+        await ws_hub.connect(ws)
+        try:
+            await ws.send_text(json.dumps({"type": "state", "data": build_state_payload()}, ensure_ascii=False))
+            while True:
+                await ws.receive_text()
+        except WebSocketDisconnect:
+            ws_hub.disconnect(ws)
+        except Exception:
+            ws_hub.disconnect(ws)
+
+    @app.get("/api/state", dependencies=[Depends(require_pin)])
+    def get_state():
+        return build_state_payload()
+
+    @app.post("/api/scan", dependencies=[Depends(require_pin)])
+    def scan_devices():
+        return controller.discover()
+
+    @app.post("/api/devices/{dev_id}/action", dependencies=[Depends(require_pin)])
+    def device_action(dev_id: str, req: ActionRequest):
+        if dev_id not in controller.devices:
+            raise HTTPException(status_code=404, detail="Device not found")
+        return controller.perform_action(dev_id, req.action, req.value, source="web_ui")
+
+    # ---------- Schedules ----------
+
+    @app.post("/api/schedules", dependencies=[Depends(require_pin)])
+    def create_schedule(req: ScheduleCreateRequest):
+        if req.device_id not in controller.devices:
+            raise HTTPException(status_code=404, detail="Device not found")
+        sched = scheduler.add_schedule(req.device_id, req.time, req.days, req.suction, req.label)
+        push_state()
+        return {"ok": True, "schedule": sched}
+
+    @app.patch("/api/schedules/{schedule_id}", dependencies=[Depends(require_pin)])
+    def toggle_schedule(schedule_id: str, req: ScheduleToggleRequest):
+        if not scheduler.toggle_schedule(schedule_id, req.enabled):
+            raise HTTPException(status_code=404, detail="Schedule not found")
+        push_state()
+        return {"ok": True}
+
+    @app.delete("/api/schedules/{schedule_id}", dependencies=[Depends(require_pin)])
+    def delete_schedule(schedule_id: str):
+        if not scheduler.delete_schedule(schedule_id):
+            raise HTTPException(status_code=404, detail="Schedule not found")
+        push_state()
+        return {"ok": True}
+
+    # ---------- Media: R2-D2 + Rock + Spotify OAuth ----------
+
+    @app.post("/api/media/settings", dependencies=[Depends(require_pin)])
+    def update_media_settings(req: MediaSettingsRequest):
+        cfg = store.load()
+        cfg["media"].update(req.model_dump())
+        store.save(cfg)
+        push_state()
+        return {"ok": True, "media": media.status_dict()}
+
+    @app.post("/api/media/r2d2/{kind}", dependencies=[Depends(require_pin)])
+    def trigger_r2d2(kind: str):
+        res = media.play_r2d2(kind)
+        if not res.get("ok"):
+            raise HTTPException(status_code=400, detail=res.get("error"))
+        return res
+
+    @app.get("/api/media/r2d2/{filename}")
+    def serve_r2d2_file(filename: str):
+        target = cfg_settings.r2d2_dir / Path(filename).name
+        if not target.exists():
+            raise HTTPException(status_code=404, detail="Not found")
+        return FileResponse(target, media_type="audio/wav")
+
+    @app.get("/api/media/music/{filename}")
+    def serve_music_file(filename: str):
+        target = cfg_settings.music_dir / Path(filename).name
+        if not target.exists():
+            raise HTTPException(status_code=404, detail="Not found")
+        return FileResponse(target)
+
+    @app.post("/api/media/music/start", dependencies=[Depends(require_pin)])
+    def music_start():
+        res = media.start_music()
+        push_state()
+        return res
+
+    @app.post("/api/media/music/stop", dependencies=[Depends(require_pin)])
+    def music_stop():
+        res = media.stop_music()
+        push_state()
+        return res
+
+    @app.post("/api/media/music/upload", dependencies=[Depends(require_pin)])
+    async def upload_music(file: UploadFile = File(...)):
+        fname = _safe_filename(file.filename or "rock_track.mp3")
+        if Path(fname).suffix.lower() not in AUDIO_EXTS:
+            raise HTTPException(status_code=400, detail=f"Поддерживаемые форматы: {sorted(AUDIO_EXTS)}")
+        content = await file.read()
+        if len(content) > 60 * 1024 * 1024:
+            raise HTTPException(status_code=413, detail="Файл больше 60 МБ")
+        (cfg_settings.music_dir / fname).write_bytes(content)
+        cfg = store.load()
+        cfg["media"]["local_track"] = fname
+        store.save(cfg)
+        push_state()
+        return {"ok": True, "filename": fname, "music_files": media.list_music_files()}
+
+    @app.delete("/api/media/music/{filename}", dependencies=[Depends(require_pin)])
+    def delete_music(filename: str):
+        target = cfg_settings.music_dir / Path(filename).name
+        if target.exists():
+            target.unlink()
+        push_state()
+        return {"ok": True, "music_files": media.list_music_files()}
+
+    @app.get("/api/spotify/login", dependencies=[Depends(require_pin)])
+    def spotify_login():
+        url, err = sp_client.build_auth_url()
+        if err or not url:
+            raise HTTPException(status_code=400, detail=err or "Spotify не настроен")
+        return RedirectResponse(url)
+
+    @app.get("/api/spotify/callback")
+    def spotify_callback(code: Optional[str] = None, state: Optional[str] = None, error: Optional[str] = None):
+        if error:
+            return RedirectResponse(f"/?spotify_error={error}#media")
+        if not code or not state:
+            raise HTTPException(status_code=400, detail="Missing code or state")
+        ok, msg = sp_client.exchange_code(code, state)
+        if not ok:
+            return RedirectResponse(f"/?spotify_error={msg}#media")
+        push_state()
+        return RedirectResponse("/?spotify_ok=1#media")
+
+    @app.post("/api/spotify/disconnect", dependencies=[Depends(require_pin)])
+    def spotify_disconnect():
+        sp_client.disconnect()
+        push_state()
+        return {"ok": True}
+
+    @app.get("/api/spotify/devices", dependencies=[Depends(require_pin)])
+    def spotify_devices():
+        devs, err = sp_client.list_devices()
+        if err:
+            return {"ok": False, "error": err, "devices": []}
+        return {"ok": True, "devices": devs}
+
+    # ---------- Notifications ----------
+
+    @app.post("/api/notifications", dependencies=[Depends(require_pin)])
+    def update_notifications(req: NotificationSettingsRequest):
+        cfg = store.load()
+        cfg["notifications"].update(req.model_dump())
+        store.save(cfg)
+        push_state()
+        return {"ok": True}
+
+    @app.post("/api/notifications/test", dependencies=[Depends(require_pin)])
+    def test_notifications():
+        controller.send_alert("Sheliki Control", "Тестовое уведомление работает!")
+        return {"ok": True}
+
+    return app
+
+
+app = create_app()

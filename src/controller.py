@@ -1,0 +1,458 @@
+"""Vacuum controller: state machine, reliable commands, reset_map, and watchdog."""
+from __future__ import annotations
+
+import json
+import subprocess
+import threading
+import time
+import urllib.request
+from datetime import datetime
+from typing import Any, Callable, Dict, List, Optional
+
+from src.config import ConfigStore, Settings
+from src.media.player import MediaOrchestrator
+from src.models import ACTIVE_CLEANING_STATUSES, STATUS_LABELS, VacuumDevice
+from src.transport.base import VacuumTransport
+from src.transport.tuya_lan import TuyaLanTransport
+
+
+class VacuumController:
+    def __init__(
+        self,
+        settings: Settings,
+        config_store: ConfigStore,
+        transport: VacuumTransport,
+        media: MediaOrchestrator,
+        on_state_change: Optional[Callable[[], None]] = None,
+    ):
+        self.settings = settings
+        self.config_store = config_store
+        self.transport = transport
+        self.media = media
+        self.on_state_change = on_state_change
+
+        self.devices: Dict[str, VacuumDevice] = {}
+        self._events_lock = threading.Lock()
+        self._stop_ev = threading.Event()
+        self._watchdog_thread: Optional[threading.Thread] = None
+
+        # Watchdog state-machine tracking (kept on self for deterministic unit testing)
+        self._prev_online: Dict[str, bool] = {}
+        self._prev_status: Dict[str, str] = {}
+        self._prev_fault: Dict[str, int] = {}
+        self._low_batt_alerted: set[str] = set()
+        self._last_auto_scan: float = 0.0
+
+        self.load_devices()
+
+    def load_devices(self) -> None:
+        self.devices.clear()
+        if not self.settings.devices_file.exists():
+            return
+        raw_list = json.loads(self.settings.devices_file.read_text(encoding="utf-8"))
+        net_cache: Dict[str, Any] = {}
+        if isinstance(self.transport, TuyaLanTransport):
+            net_cache = self.transport.load_cache()
+        elif hasattr(self.transport, "lan") and isinstance(self.transport.lan, TuyaLanTransport):
+            net_cache = self.transport.lan.load_cache()
+
+        for raw in raw_list:
+            dev = VacuumDevice.from_tuya_record(raw, net_cache.get(raw["id"]))
+            self.devices[dev.id] = dev
+            self._prev_online[dev.id] = dev.online
+            self._prev_status[dev.id] = dev.status_code
+            self._prev_fault[dev.id] = int(dev.state.get("fault") or 0)
+
+    def _notify_state_change(self) -> None:
+        if self.on_state_change:
+            try:
+                self.on_state_change()
+            except Exception:
+                pass
+
+    def append_event(self, level: str, dev_name: str, dev_id: str, message: str) -> Dict[str, Any]:
+        evt = {
+            "ts": datetime.now().isoformat(timespec="seconds"),
+            "level": level,
+            "device_name": dev_name,
+            "device_id": dev_id,
+            "message": message,
+        }
+        with self._events_lock:
+            self.settings.events_file.parent.mkdir(parents=True, exist_ok=True)
+            with self.settings.events_file.open("a", encoding="utf-8") as fh:
+                fh.write(json.dumps(evt, ensure_ascii=False) + "\n")
+        return evt
+
+    def recent_events(self, limit: int = 60) -> List[Dict[str, Any]]:
+        if not self.settings.events_file.exists():
+            return []
+        with self._events_lock:
+            lines = self.settings.events_file.read_text(encoding="utf-8").splitlines()
+        out: List[Dict[str, Any]] = []
+        for line in lines[-limit:]:
+            try:
+                out.append(json.loads(line))
+            except Exception:
+                continue
+        return list(reversed(out))
+
+    def send_alert(self, title: str, message: str) -> None:
+        cfg = self.config_store.load().get("notifications", {})
+        if cfg.get("macos_enabled"):
+            try:
+                st = title.replace('"', '\\"')
+                sm = message.replace('"', '\\"')
+                subprocess.Popen(
+                    ["osascript", "-e", f'display notification "{sm}" with title "{st}"'],
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL,
+                )
+            except Exception:
+                pass
+
+        if cfg.get("telegram_enabled") and cfg.get("telegram_bot_token") and cfg.get("telegram_chat_id"):
+            token = cfg["telegram_bot_token"].strip()
+            chat_id = str(cfg["telegram_chat_id"]).strip()
+            try:
+                req = urllib.request.Request(
+                    f"https://api.telegram.org/bot{token}/sendMessage",
+                    data=json.dumps({"chat_id": chat_id, "text": f"{title}\n{message}"}).encode("utf-8"),
+                    headers={"Content-Type": "application/json"},
+                )
+                urllib.request.urlopen(req, timeout=5)
+            except Exception:
+                pass
+
+    def discover(self) -> Dict[str, Any]:
+        res = self.transport.discover(self.devices)
+        for dev in self.devices.values():
+            if dev.online and not self._prev_online.get(dev.id):
+                self.append_event("info", dev.name, dev.id, f"Найден ({dev.transport_used}): {dev.ip or 'cloud'}")
+                self._prev_online[dev.id] = True
+                self._prev_status[dev.id] = dev.status_code
+                self._prev_fault[dev.id] = int(dev.state.get("fault") or 0)
+        self._last_auto_scan = time.time()
+        self._notify_state_change()
+        return res
+
+    def poll_device(self, dev: VacuumDevice) -> bool:
+        ok, dps, err = self.transport.poll_status(dev)
+        if ok and dps is not None:
+            dev.apply_dps(dps)
+            dev.online = True
+            dev.last_seen = time.time()
+            dev.last_error = None
+            dev.consecutive_failures = 0
+            return True
+
+        dev.last_error = err
+        dev.consecutive_failures += 1
+        if dev.consecutive_failures >= 2:
+            dev.online = False
+        return False
+
+    def perform_action(
+        self,
+        dev_id: str,
+        action: str,
+        value: Any = None,
+        source: str = "manual",
+        verify_delay_sec: float = 3.0,
+    ) -> Dict[str, Any]:
+        dev = self.devices.get(dev_id)
+        if not dev:
+            return {"ok": False, "error": "Устройство не найдено"}
+
+        if action == "refresh":
+            ok = self.poll_device(dev)
+            if not ok:
+                self.discover()
+                ok = self.poll_device(dev)
+            self._notify_state_change()
+            return {"ok": ok, "error": dev.last_error if not ok else None, "device": dev.to_dict()}
+
+        if action == "start":
+            return self.start_cleaning_reliable(
+                dev, suction=value, source=source, verify_delay_sec=verify_delay_sec
+            )
+
+        if action == "pause":
+            codes = {"pause": True} if "pause" in dev.code_to_dp else {"power_go": False, "mode": "standby"}
+            ok, err = self.transport.send_codes(dev, codes)
+            self.append_event("info" if ok else "error", dev.name, dev.id, f"Пауза ({source}): {'OK' if ok else err}")
+            if ok:
+                self.media.on_cleaning_stopped(dev.id, play_finish_r2d2=False)
+                self._prev_status[dev.id] = dev.status_code
+            self._notify_state_change()
+            return {"ok": ok, "error": err, "device": dev.to_dict()}
+
+        if action == "stop":
+            codes: Dict[str, Any] = {"power_go": False}
+            if "standby" in dev.mode_options:
+                codes["mode"] = "standby"
+            ok, err = self.transport.send_codes(dev, codes)
+            self.append_event("info" if ok else "error", dev.name, dev.id, f"Стоп ({source}): {'OK' if ok else err}")
+            if ok:
+                self.media.on_cleaning_stopped(dev.id, play_finish_r2d2=True)
+                self._prev_status[dev.id] = dev.status_code
+            self._notify_state_change()
+            return {"ok": ok, "error": err, "device": dev.to_dict()}
+
+        if action == "dock":
+            if "switch_charge" in dev.code_to_dp:
+                codes = {"switch_charge": True}
+            elif "chargego" in dev.mode_options:
+                codes = {"mode": "chargego", "power_go": True}
+            else:
+                return {"ok": False, "error": "Возврат на базу не поддерживается этой моделью"}
+            ok, err = self.transport.send_codes(dev, codes)
+            self.append_event("info" if ok else "error", dev.name, dev.id, f"Возврат на базу ({source}): {'OK' if ok else err}")
+            if ok:
+                self.media.on_cleaning_stopped(dev.id, play_finish_r2d2=True)
+                self._prev_status[dev.id] = dev.status_code
+            self._notify_state_change()
+            return {"ok": ok, "error": err, "device": dev.to_dict()}
+
+        if action == "seek":
+            ok, err = self.transport.send_codes(dev, {"seek": True})
+            self.append_event("info" if ok else "error", dev.name, dev.id, f"Поиск ({source}): {'OK' if ok else err}")
+            self._notify_state_change()
+            return {"ok": ok, "error": err, "device": dev.to_dict()}
+
+        if action == "empty_dust":
+            if "dust_collection_switch" not in dev.code_to_dp:
+                return {"ok": False, "error": "Станция самоочистки не поддерживается"}
+            ok, err = self.transport.send_codes(dev, {"dust_collection_switch": True})
+            self.append_event("info" if ok else "error", dev.name, dev.id, f"Выгрузка пыли ({source}): {'OK' if ok else err}")
+            self._notify_state_change()
+            return {"ok": ok, "error": err, "device": dev.to_dict()}
+
+        if action == "reset_map":
+            if "reset_map" not in dev.code_to_dp:
+                return {"ok": False, "error": "Сброс карты не поддерживается этой моделью"}
+            ok, err = self.transport.send_codes(dev, {"reset_map": True})
+            msg = (
+                "Старая карта сброшена! Поставь робота на новую базу и запусти уборку от базы, чтобы он запомнил новое положение."
+                if ok
+                else f"Ошибка сброса карты: {err}"
+            )
+            self.append_event("warn" if ok else "error", dev.name, dev.id, msg)
+            self._notify_state_change()
+            return {"ok": ok, "message": msg if ok else None, "error": None if ok else err, "device": dev.to_dict()}
+
+        if action == "suction":
+            if value not in dev.suction_options:
+                return {"ok": False, "error": f"Доступные режимы: {dev.suction_options}"}
+            ok, err = self.transport.send_codes(dev, {"suction": value})
+            self.append_event("info" if ok else "error", dev.name, dev.id, f"Мощность -> {value}: {'OK' if ok else err}")
+            self._notify_state_change()
+            return {"ok": ok, "error": err, "device": dev.to_dict()}
+
+        if action == "cistern":
+            if value not in dev.cistern_options:
+                return {"ok": False, "error": f"Доступные режимы воды: {dev.cistern_options}"}
+            ok, err = self.transport.send_codes(dev, {"cistern": value})
+            self.append_event("info" if ok else "error", dev.name, dev.id, f"Вода -> {value}: {'OK' if ok else err}")
+            self._notify_state_change()
+            return {"ok": ok, "error": err, "device": dev.to_dict()}
+
+        return {"ok": False, "error": f"Неизвестная команда: {action}"}
+
+    def start_cleaning_reliable(
+        self,
+        dev: VacuumDevice,
+        suction: Optional[str] = None,
+        source: str = "manual",
+        allow_queue: bool = False,
+        verify_delay_sec: float = 3.0,
+    ) -> Dict[str, Any]:
+        """Start cleaning with rediscovery, wake-up, verification retries, and R2-D2 + Rock trigger."""
+        if not dev.online:
+            if not self.poll_device(dev):
+                self.discover()
+
+        if not dev.online:
+            msg = f"Робот офлайн — запуск ({source}) не удался"
+            self.append_event("warn", dev.name, dev.id, msg)
+            if allow_queue:
+                dev.pending_retry = {
+                    "suction": suction,
+                    "source": source,
+                    "expires_at": time.time() + 7200,
+                }
+                self.append_event("info", dev.name, dev.id, "Поставлен в очередь дозапуска (до 2 часов)")
+            self.send_alert(f"{dev.name}: не удалось запустить уборку", msg)
+            self._notify_state_change()
+            return {"ok": False, "error": msg, "device": dev.to_dict()}
+
+        last_err = ""
+        for attempt in range(1, 4):
+            if "power" in dev.code_to_dp and not dev.state.get("power"):
+                self.transport.send_codes(dev, {"power": True})
+                if verify_delay_sec > 0:
+                    time.sleep(min(0.6, verify_delay_sec))
+
+            cmd: Dict[str, Any] = {}
+            if "power" in dev.code_to_dp:
+                cmd["power"] = True
+            if "mode" in dev.code_to_dp and "smart" in dev.mode_options:
+                cmd["mode"] = "smart"
+            cmd["power_go"] = True
+            if "pause" in dev.code_to_dp and dev.state.get("pause"):
+                cmd["pause"] = False
+            if suction and suction in dev.suction_options:
+                cmd["suction"] = suction
+
+            ok, err = self.transport.send_codes(dev, cmd)
+            if not ok:
+                last_err = err or "ошибка отправки"
+                if verify_delay_sec > 0:
+                    time.sleep(min(1.5, verify_delay_sec))
+                continue
+
+            if verify_delay_sec > 0:
+                time.sleep(verify_delay_sec)
+            self.poll_device(dev)
+
+            cur = dev.status_code
+            if cur in ACTIVE_CLEANING_STATUSES or dev.state.get("power_go") is True:
+                dev.pending_retry = None
+                self._prev_status[dev.id] = cur
+                msg = f"Уборка запущена ({source}, попытка {attempt}, статус: {STATUS_LABELS.get(cur, cur)})"
+                self.append_event("info", dev.name, dev.id, msg)
+                self.media.on_cleaning_started(dev.id)
+                self._notify_state_change()
+                return {"ok": True, "message": msg, "device": dev.to_dict()}
+
+            last_err = f"Попытка {attempt}: робот остался в статусе '{cur}'"
+
+        msg = f"Не удалось подтвердить старт уборки ({source}): {last_err}"
+        self.append_event("error", dev.name, dev.id, msg)
+        self.send_alert(f"{dev.name}: сбой запуска уборки", msg)
+        self._notify_state_change()
+        return {"ok": False, "error": msg, "device": dev.to_dict()}
+
+    # ---------- Watchdog State Machine ----------
+
+    def step_watchdog_once(self) -> None:
+        """Single deterministic watchdog tick (used by background thread and unit tests)."""
+        any_offline = False
+        changed = False
+
+        for dev in self.devices.values():
+            prev_on = self._prev_online.get(dev.id, False)
+            prev_st = self._prev_status.get(dev.id, dev.status_code)
+            prev_flt = self._prev_fault.get(dev.id, 0)
+
+            self.poll_device(dev)
+            now_on = dev.online
+            if not now_on:
+                any_offline = True
+
+            if prev_on and not now_on:
+                msg = f"Потеряна связь ({dev.last_error or 'нет ответа'}). Последний заряд: {dev.battery}%"
+                self.append_event("error", dev.name, dev.id, msg)
+                self.send_alert(f"{dev.name}: офлайн!", msg)
+                self.media.on_cleaning_stopped(dev.id, play_finish_r2d2=False)
+                changed = True
+            elif not prev_on and now_on:
+                msg = f"Вернулся онлайн ({dev.ip or dev.transport_used}), заряд {dev.battery}%"
+                self.append_event("info", dev.name, dev.id, msg)
+                self.send_alert(f"{dev.name}: снова онлайн", msg)
+                changed = True
+            self._prev_online[dev.id] = now_on
+
+            if not now_on:
+                continue
+
+            # Status transition -> trigger R2-D2 & American Rock!
+            cur_st = dev.status_code
+            was_cleaning = prev_st in ACTIVE_CLEANING_STATUSES
+            is_cleaning = cur_st in ACTIVE_CLEANING_STATUSES
+
+            if cur_st != prev_st:
+                self.append_event(
+                    "info",
+                    dev.name,
+                    dev.id,
+                    f"Статус: {STATUS_LABELS.get(prev_st, prev_st)} → {STATUS_LABELS.get(cur_st, cur_st)}",
+                )
+                if is_cleaning and not was_cleaning:
+                    self.media.on_cleaning_started(dev.id)
+                elif was_cleaning and not is_cleaning:
+                    # Finished or returning to dock -> play R2-D2 finish & pause rock
+                    self.media.on_cleaning_stopped(dev.id, play_finish_r2d2=True)
+                self._prev_status[dev.id] = cur_st
+                changed = True
+
+            # Fault transition
+            cur_flt = int(dev.state.get("fault") or 0)
+            if cur_flt != prev_flt:
+                if cur_flt:
+                    txt = "; ".join(f["text"] for f in dev.faults)
+                    self.append_event("error", dev.name, dev.id, f"Ошибка робота: {txt}")
+                    self.send_alert(f"{dev.name}: ошибка!", txt)
+                    self.media.on_device_error(dev.id)
+                else:
+                    self.append_event("info", dev.name, dev.id, "Ошибки робота сброшены")
+                self._prev_fault[dev.id] = cur_flt
+                changed = True
+
+            # Low battery off dock
+            batt = dev.battery
+            if batt is not None and batt <= 15 and cur_st not in ("charging", "charge_done"):
+                if dev.id not in self._low_batt_alerted:
+                    msg = f"Низкий заряд ({batt}%) и не на зарядке ({STATUS_LABELS.get(cur_st, cur_st)})"
+                    self.append_event("warn", dev.name, dev.id, msg)
+                    self.send_alert(f"{dev.name}: садится батарея!", msg)
+                    self._low_batt_alerted.add(dev.id)
+                    changed = True
+            elif batt is not None and batt > 25:
+                self._low_batt_alerted.discard(dev.id)
+
+            # Queued schedule retry when robot comes back online with enough charge
+            pending = dev.pending_retry
+            if pending:
+                if time.time() > pending["expires_at"]:
+                    dev.pending_retry = None
+                    self.append_event("warn", dev.name, dev.id, "Отложенный запуск по расписанию истёк")
+                    changed = True
+                elif batt is None or batt >= 30:
+                    dev.pending_retry = None
+                    self.start_cleaning_reliable(
+                        dev, suction=pending.get("suction"), source="schedule_retry", verify_delay_sec=2.0
+                    )
+                    changed = True
+
+        if any_offline and (time.time() - self._last_auto_scan > self.settings.auto_rescan_sec):
+            self.discover()
+            changed = True
+
+        if changed:
+            self._notify_state_change()
+
+    def start_watchdog(self) -> None:
+        if self._watchdog_thread and self._watchdog_thread.is_alive():
+            return
+        self._stop_ev.clear()
+        self._watchdog_thread = threading.Thread(target=self._watchdog_loop, name="vacuum-watchdog", daemon=True)
+        self._watchdog_thread.start()
+
+    def stop_watchdog(self) -> None:
+        self._stop_ev.set()
+
+    def _watchdog_loop(self) -> None:
+        self.discover()
+        while not self._stop_ev.is_set():
+            any_cleaning = any(d.is_cleaning for d in self.devices.values())
+            wait_sec = (
+                self.settings.poll_interval_active_sec if any_cleaning else self.settings.poll_interval_idle_sec
+            )
+            self._stop_ev.wait(wait_sec)
+            if self._stop_ev.is_set():
+                break
+            try:
+                self.step_watchdog_once()
+            except Exception:
+                pass

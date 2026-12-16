@@ -1,0 +1,788 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>SHELIKI Control</title>
+  <style>
+    :root {
+      --bg: #0a0c10;
+      --surface: #12161f;
+      --surface-2: #191f2b;
+      --border: #252d3d;
+      --text: #edf2f7;
+      --muted: #8b97ab;
+      --accent: #38bdf8;
+      --accent-soft: rgba(56, 189, 248, 0.14);
+      --spotify: #1db954;
+      --green: #22c55e;
+      --amber: #f59e0b;
+      --red: #ef4444;
+      --radius: 14px;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Inter", "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      padding: 16px 14px 72px;
+      line-height: 1.45;
+    }
+    .wrap { max-width: 1080px; margin: 0 auto; }
+
+    header {
+      display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center;
+      gap: 12px; padding-bottom: 14px; margin-bottom: 16px; border-bottom: 1px solid var(--border);
+    }
+    .brand { display: flex; align-items: center; gap: 11px; }
+    .logo {
+      width: 38px; height: 38px; border-radius: 50%;
+      background: radial-gradient(circle at 30% 30%, #38bdf8, #0f172a 70%);
+      border: 2px solid #334155; display: grid; place-items: center;
+    }
+    .logo::after { content: ""; width: 12px; height: 12px; border-radius: 50%; background: var(--bg); border: 2px solid var(--accent); }
+    h1 { font-size: 18px; font-weight: 700; letter-spacing: -0.02em; }
+    .sub { font-size: 12px; color: var(--muted); }
+
+    .hdr-right { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .chip {
+      font-size: 11.5px; color: var(--muted); background: var(--surface);
+      border: 1px solid var(--border); padding: 6px 10px; border-radius: 999px;
+      font-family: ui-monospace, SFMono-Regular, monospace;
+    }
+    .ws-dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--amber); margin-right: 6px; }
+    .ws-dot.ok { background: var(--green); }
+
+    nav.tabs {
+      display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 18px;
+    }
+    .tab {
+      background: var(--surface); color: var(--muted); border: 1px solid var(--border);
+      padding: 11px 10px; border-radius: 12px; font-size: 13.5px; font-weight: 600; text-align: center;
+    }
+    .tab.active { background: var(--accent-soft); color: var(--accent); border-color: rgba(56,189,248,0.5); }
+    .panel { display: none; }
+    .panel.active { display: block; }
+
+    button {
+      font: inherit; cursor: pointer; border: none; border-radius: 10px;
+      padding: 10px 14px; font-size: 13.5px; font-weight: 600;
+      display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+      transition: transform 0.08s ease, opacity 0.15s ease, background 0.15s ease;
+    }
+    button:active { transform: scale(0.97); }
+    button:disabled { opacity: 0.4; cursor: not-allowed; }
+    .btn-primary { background: var(--accent); color: #06131c; }
+    .btn-primary:hover:not(:disabled) { background: #67cdf9; }
+    .btn-spotify { background: var(--spotify); color: #04190b; }
+    .btn-spotify:hover:not(:disabled) { background: #26d464; }
+    .btn-sec { background: var(--surface-2); color: var(--text); border: 1px solid var(--border); }
+    .btn-sec:hover:not(:disabled) { background: #232b3c; }
+    .btn-warn { background: rgba(245, 158, 11, 0.14); color: #fcd34d; border: 1px solid rgba(245, 158, 11, 0.35); }
+    .btn-danger { background: rgba(239, 68, 68, 0.14); color: #fca5a5; border: 1px solid rgba(239, 68, 68, 0.35); }
+    .btn-sm { padding: 7px 11px; font-size: 12.5px; border-radius: 8px; }
+
+    .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(310px, 1fr)); gap: 14px; }
+    .card {
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: var(--radius); padding: 16px;
+    }
+    .card.online { border-color: rgba(34, 197, 94, 0.35); }
+    .card + .card-sp { margin-top: 14px; }
+
+    .card-hdr { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; margin-bottom: 12px; }
+    .dev-title { font-size: 17px; font-weight: 700; }
+    .dev-meta { font-size: 11.5px; color: var(--muted); font-family: ui-monospace, SFMono-Regular, monospace; }
+
+    .badge {
+      font-size: 11px; font-weight: 700; padding: 3px 9px; border-radius: 999px;
+      display: inline-flex; align-items: center; gap: 5px; white-space: nowrap;
+    }
+    .badge-on { background: rgba(34,197,94,0.14); color: #86efac; border: 1px solid rgba(34,197,94,0.35); }
+    .badge-off { background: rgba(148,163,184,0.12); color: #94a3b8; border: 1px solid rgba(148,163,184,0.25); }
+    .badge-sp { background: rgba(29,185,84,0.14); color: #86efac; border: 1px solid rgba(29,185,84,0.35); }
+
+    .stats { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 12px; }
+    .stat { background: var(--surface-2); border: 1px solid var(--border); border-radius: 10px; padding: 9px 11px; }
+    .stat-k { font-size: 10.5px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
+    .stat-v { font-size: 15px; font-weight: 700; margin-top: 2px; }
+    .bar { height: 4px; background: #263042; border-radius: 99px; margin-top: 6px; overflow: hidden; }
+    .bar-fill { height: 100%; border-radius: 99px; }
+
+    .alert-err {
+      background: rgba(239,68,68,0.12); border: 1px solid rgba(239,68,68,0.35);
+      color: #fecaca; border-radius: 10px; padding: 9px 11px; font-size: 12.5px; margin-bottom: 12px;
+    }
+    .alert-warn {
+      background: rgba(245,158,11,0.1); border: 1px solid rgba(245,158,11,0.3);
+      color: #fde68a; border-radius: 10px; padding: 9px 11px; font-size: 12px; margin-bottom: 12px;
+    }
+
+    .actions { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; margin-bottom: 10px; }
+    .span-2 { grid-column: span 2; }
+
+    .seg { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 8px; }
+    .seg-lbl { font-size: 11.5px; color: var(--muted); min-width: 66px; }
+    .seg-b { padding: 5px 9px; font-size: 12px; border-radius: 7px; background: var(--surface-2); color: var(--muted); border: 1px solid var(--border); }
+    .seg-b.active { background: var(--accent-soft); color: var(--accent); border-color: rgba(56,189,248,0.5); }
+
+    .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 10px; }
+    select, input[type="time"], input[type="text"], input[type="password"] {
+      background: var(--surface-2); color: var(--text); border: 1px solid var(--border);
+      border-radius: 9px; padding: 8px 10px; font: inherit; font-size: 13px;
+    }
+    input[type="range"] { accent-color: var(--accent); }
+    label.chk { display: flex; align-items: center; gap: 8px; font-size: 13px; margin-bottom: 8px; cursor: pointer; }
+
+    .days { display: flex; flex-wrap: wrap; gap: 5px; margin-bottom: 10px; }
+    .day {
+      padding: 6px 10px; border-radius: 8px; font-size: 12px; font-weight: 600;
+      background: var(--surface-2); color: var(--muted); border: 1px solid var(--border); cursor: pointer;
+    }
+    .day.on { background: var(--accent-soft); color: var(--accent); border-color: rgba(56,189,248,0.5); }
+
+    .list { display: flex; flex-direction: column; gap: 8px; margin-top: 10px; }
+    .item {
+      display: flex; justify-content: space-between; align-items: center; gap: 10px;
+      background: var(--surface-2); border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px;
+    }
+    .events { max-height: 320px; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; }
+    .evt { background: var(--surface-2); border-left: 3px solid var(--accent); border-radius: 8px; padding: 7px 10px; font-size: 12.5px; }
+    .evt.warn { border-left-color: var(--amber); }
+    .evt.error { border-left-color: var(--red); }
+    .evt-hdr { display: flex; justify-content: space-between; font-size: 11px; color: var(--muted); margin-bottom: 2px; }
+
+    .code-hint {
+      background: #0b0e14; border: 1px solid var(--border); border-radius: 9px;
+      padding: 10px 12px; font-family: ui-monospace, SFMono-Regular, monospace; font-size: 11.5px;
+      color: #93c5fd; margin-bottom: 10px; white-space: pre-wrap; word-break: break-all;
+    }
+
+    .pin-overlay {
+      position: fixed; inset: 0; background: rgba(10,12,16,0.95); z-index: 100;
+      display: none; place-items: center; padding: 20px;
+    }
+    .pin-box { background: var(--surface); border: 1px solid var(--border); border-radius: 16px; padding: 24px; max-width: 340px; width: 100%; }
+
+    .toast {
+      position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%) translateY(12px);
+      background: #1e293b; color: var(--text); border: 1px solid var(--accent);
+      padding: 10px 16px; border-radius: 10px; font-size: 13px; font-weight: 500;
+      opacity: 0; pointer-events: none; transition: all 0.2s ease; z-index: 90; max-width: 92vw; text-align: center;
+    }
+    .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+  </style>
+</head>
+<body>
+  <div class="pin-overlay" id="pinOverlay">
+    <div class="pin-box">
+      <h2 style="font-size:17px; margin-bottom:8px;">Вход в SHELIKI Control</h2>
+      <p class="sub" style="margin-bottom:14px;">Введи APP_PIN, заданный на сервере.</p>
+      <div class="row">
+        <input type="password" id="pinInput" placeholder="PIN" style="flex:1;" onkeydown="if(event.key==='Enter')submitPin()" />
+        <button class="btn-primary btn-sm" onclick="submitPin()">Войти</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="wrap">
+    <header>
+      <div class="brand">
+        <div class="logo"></div>
+        <div>
+          <h1>SHELIKI Control</h1>
+          <div class="sub" id="hdrSub">Подключение...</div>
+        </div>
+      </div>
+      <div class="hdr-right">
+        <span class="chip"><span class="ws-dot" id="wsDot"></span><span id="addrChip">localhost</span></span>
+        <button class="btn-sec btn-sm" id="scanBtn" onclick="scanDevices()">⟳ Скан сети</button>
+      </div>
+    </header>
+
+    <nav class="tabs">
+      <button class="tab active" id="tb-control" onclick="openTab('control')">🤖 Пульт</button>
+      <button class="tab" id="tb-schedule" onclick="openTab('schedule')">⏰ График</button>
+      <button class="tab" id="tb-media" onclick="openTab('media')">🎸 R2-D2 & Рок</button>
+    </nav>
+
+    <!-- PANEL 1: CONTROL -->
+    <section class="panel active" id="p-control">
+      <div class="grid-2" id="devicesGrid"></div>
+    </section>
+
+    <!-- PANEL 2: SCHEDULE & LOGS -->
+    <section class="panel" id="p-schedule">
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-hdr"><strong>График уборки</strong></div>
+          <div class="row">
+            <select id="schedDev" style="flex:1;"></select>
+            <input type="time" id="schedTime" value="11:00" />
+            <select id="schedSuction">
+              <option value="">Мощность: текущая</option>
+              <option value="normal">normal</option>
+              <option value="strong">strong</option>
+              <option value="gentle">gentle</option>
+              <option value="quiet">quiet</option>
+            </select>
+          </div>
+          <div class="days" id="daysWrap"></div>
+          <div class="row">
+            <button class="btn-primary btn-sm" onclick="addSchedule()">+ Добавить график</button>
+            <span class="sub">С авто-ретраем 3 раза и очередью дозапуска 2 часа</span>
+          </div>
+          <div class="list" id="schedList"></div>
+        </div>
+
+        <div class="card">
+          <div class="card-hdr">
+            <strong>События и диагностика</strong>
+            <span class="sub" id="updTime"></span>
+          </div>
+          <div class="events" id="eventsList"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- PANEL 3: R2-D2 & ROCK -->
+    <section class="panel" id="p-media">
+      <div class="grid-2">
+        <!-- R2-D2 CARD -->
+        <div class="card">
+          <div class="card-hdr">
+            <strong>🤖 Звуки R2-D2</strong>
+            <span class="sub">Синтез WAV (старт / финиш / ошибка)</span>
+          </div>
+          <label class="chk"><input type="checkbox" id="mR2Enabled" /> Включить звуки R2-D2</label>
+          <label class="chk"><input type="checkbox" id="mR2Start" /> R2-D2 при старте уборки</label>
+          <label class="chk"><input type="checkbox" id="mR2Finish" /> R2-D2 при завершении / возврате на базу</label>
+          <label class="chk"><input type="checkbox" id="mR2Error" /> Тревожный R2-D2 при ошибке</label>
+          <div class="row">
+            <span class="sub">Громкость R2-D2:</span>
+            <input type="range" id="mR2Vol" min="0.1" max="1.5" step="0.05" value="0.9" />
+          </div>
+          <div class="row">
+            <button class="btn-sec btn-sm" onclick="testR2D2('start')">▶ Старт</button>
+            <button class="btn-sec btn-sm" onclick="testR2D2('finish')">▶ Финиш</button>
+            <button class="btn-sec btn-sm" onclick="testR2D2('error')">▶ Ошибка</button>
+          </div>
+          <hr style="border:none; border-top:1px solid var(--border); margin:12px 0;" />
+          <label class="chk"><input type="checkbox" id="mServerAudio" /> Воспроизводить через динамик сервера (Mac / Pi)</label>
+          <label class="chk"><input type="checkbox" id="mBrowserAudio" /> Воспроизводить в этом браузере (если открыт пульт)</label>
+          <button class="btn-primary btn-sm" onclick="saveMedia()">💾 Сохранить настройки R2-D2</button>
+        </div>
+
+        <!-- AMERICAN ROCK CARD -->
+        <div class="card">
+          <div class="card-hdr">
+            <strong>🎸 Американский рок во время уборки</strong>
+            <span class="badge badge-off" id="musicStateBadge">Стоп</span>
+          </div>
+          <label class="chk"><input type="checkbox" id="mMusicEnabled" /> Автоматически играть рок, пока робот пылесосит</label>
+
+          <div class="row">
+            <select id="mBackend" style="flex:1;" onchange="updateBackendView()">
+              <option value="spotify">Spotify Connect (24/7 с любого сервера)</option>
+              <option value="local">Свои MP3/WAV треки (динамик сервера / Pi)</option>
+              <option value="browser">Свои MP3/WAV треки (в этом браузере)</option>
+            </select>
+          </div>
+
+          <!-- SPOTIFY SECTION -->
+          <div id="secSpotify">
+            <div id="spNotCfg" class="code-hint" style="display:none;"></div>
+            <div class="row">
+              <span class="badge badge-off" id="spStatusBadge">Не подключён</span>
+              <a id="spLoginBtn" href="/api/spotify/login" style="text-decoration:none;">
+                <button class="btn-spotify btn-sm" type="button">Войти в Spotify</button>
+              </a>
+              <button class="btn-sec btn-sm" id="spDiscBtn" style="display:none;" onclick="spotifyDisconnect()">Выйти</button>
+              <button class="btn-sec btn-sm" onclick="loadSpotifyDevices()">⟳ Устройства</button>
+            </div>
+            <div class="row">
+              <select id="mSpDevice" style="flex:1;">
+                <option value="">Активное устройство Spotify Connect</option>
+              </select>
+            </div>
+            <div class="row">
+              <input type="text" id="mSpPlaylist" style="flex:1;" placeholder="Ссылка на плейлист Spotify (https://open.spotify.com/playlist/...)" />
+            </div>
+            <div class="row">
+              <button class="btn-sec btn-sm" onclick="setRockPreset('https://open.spotify.com/playlist/37i9dQZF1DXcF6B6QPhFDv')">Classic Rock</button>
+              <button class="btn-sec btn-sm" onclick="setRockPreset('https://open.spotify.com/playlist/37i9dQZF1DWXRqgorJj26U')">Rock Classics</button>
+              <button class="btn-sec btn-sm" onclick="setRockPreset('https://open.spotify.com/playlist/37i9dQZF1DX1rVvRgjX59F')">90s Rock Anthems</button>
+            </div>
+          </div>
+
+          <!-- LOCAL/BROWSER MP3 SECTION -->
+          <div id="secLocal" style="display:none;">
+            <div class="row">
+              <select id="mLocalTrack" style="flex:1;"></select>
+              <label class="btn-sec btn-sm" style="cursor:pointer;">
+                + Загрузить MP3/WAV
+                <input type="file" accept="audio/*" style="display:none;" onchange="uploadTrack(this)" />
+              </label>
+            </div>
+            <div class="row">
+              <span class="sub">Громкость рока:</span>
+              <input type="range" id="mMusicVol" min="0.05" max="1.2" step="0.05" value="0.55" />
+            </div>
+            <div class="list" id="tracksList"></div>
+          </div>
+
+          <div id="mediaErrBox" class="alert-warn" style="display:none;"></div>
+
+          <div class="row" style="margin-top:10px;">
+            <button class="btn-primary btn-sm" onclick="saveMedia()">💾 Сохранить</button>
+            <button class="btn-spotify btn-sm" onclick="musicAction('start')">▶ Проверить рок</button>
+            <button class="btn-sec btn-sm" onclick="musicAction('stop')">⏹ Стоп</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- NOTIFICATIONS -->
+      <div class="card card-sp">
+        <div class="card-hdr"><strong>🔔 Уведомления при ошибке / отвале (Telegram)</strong></div>
+        <div class="row">
+          <label class="chk" style="margin:0;"><input type="checkbox" id="nTgEn" /> Telegram</label>
+          <input type="password" id="nTgTok" placeholder="Bot Token" style="flex:1; min-width:170px;" />
+          <input type="text" id="nTgChat" placeholder="Chat ID" style="width:130px;" />
+          <label class="chk" style="margin:0;"><input type="checkbox" id="nMacEn" /> macOS</label>
+          <button class="btn-sec btn-sm" onclick="saveNotif()">Сохранить</button>
+          <button class="btn-sec btn-sm" onclick="testNotif()">Тест</button>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <audio id="browserMusicEl" loop></audio>
+  <div class="toast" id="toast"></div>
+
+  <script>
+    const DAYS = [["mon","Пн"],["tue","Вт"],["wed","Ср"],["thu","Чт"],["fri","Пт"],["sat","Сб"],["sun","Вс"]];
+    let selDays = new Set(["mon","tue","wed","thu","fri","sat","sun"]);
+    let state = null;
+    let mediaHydrated = false;
+    let notifHydrated = false;
+
+    function toast(msg) {
+      const t = document.getElementById("toast");
+      t.textContent = msg;
+      t.classList.add("show");
+      clearTimeout(t._tm);
+      t._tm = setTimeout(() => t.classList.remove("show"), 3800);
+    }
+
+    function openTab(name) {
+      ["control","schedule","media"].forEach(n => {
+        document.getElementById("p-" + n).classList.toggle("active", n === name);
+        document.getElementById("tb-" + n).classList.toggle("active", n === name);
+      });
+      history.replaceState(null, "", "#" + name);
+    }
+
+    function renderDays() {
+      document.getElementById("daysWrap").innerHTML = DAYS.map(([k, lbl]) =>
+        `<div class="day ${selDays.has(k) ? "on" : ""}" onclick="toggleDay('${k}')">${lbl}</div>`
+      ).join("");
+    }
+    function toggleDay(k) { selDays.has(k) ? selDays.delete(k) : selDays.add(k); renderDays(); }
+
+    function battCol(v) { return v == null ? "#64748b" : v <= 15 ? "#ef4444" : v <= 40 ? "#f59e0b" : "#22c55e"; }
+
+    function renderDevices(devs) {
+      const sorted = [...devs].sort((a,b) => Number(b.online) - Number(a.online));
+      document.getElementById("devicesGrid").innerHTML = sorted.map(d => {
+        const cap = d.capabilities || {};
+        const batt = d.battery != null ? d.battery : "—";
+        const pct = typeof d.battery === "number" ? Math.max(0, Math.min(100, d.battery)) : 0;
+        const faultHtml = d.faults && d.faults.length
+          ? `<div class="alert-err"><b>Ошибка:</b> ${d.faults.map(f => f.text).join("; ")}</div>`
+          : "";
+        const offHtml = !d.online
+          ? `<div class="alert-warn">Нет связи. Проверь питание/зарядку или нажми «Скан сети».</div>`
+          : "";
+        const sucHtml = cap.suction_options && cap.suction_options.length
+          ? `<div class="seg"><span class="seg-lbl">Мощность:</span>${cap.suction_options.map(o =>
+              `<button class="seg-b ${d.suction===o?"active":""}" ${!d.online?"disabled":""} onclick="act('${d.id}','suction','${o}')">${o}</button>`
+            ).join("")}</div>` : "";
+        const cisHtml = cap.cistern_options && cap.cistern_options.length
+          ? `<div class="seg"><span class="seg-lbl">Вода:</span>${cap.cistern_options.map(o =>
+              `<button class="seg-b ${d.cistern===o?"active":""}" ${!d.online?"disabled":""} onclick="act('${d.id}','cistern','${o}')">${o}</button>`
+            ).join("")}</div>` : "";
+
+        return `
+          <div class="card ${d.online ? "online" : ""}">
+            <div class="card-hdr">
+              <div>
+                <div class="dev-title">${d.name}</div>
+                <div class="dev-meta">${d.ip || "—"} • ${d.transport.toUpperCase()} • v${d.version}</div>
+              </div>
+              <span class="badge ${d.online ? "badge-on" : "badge-off"}">${d.online ? "ONLINE" : "OFFLINE"}</span>
+            </div>
+            <div class="stats">
+              <div class="stat">
+                <div class="stat-k">Статус</div>
+                <div class="stat-v">${d.status_ru}</div>
+              </div>
+              <div class="stat">
+                <div class="stat-k">Батарея</div>
+                <div class="stat-v">${batt}${typeof d.battery === "number" ? "%" : ""}</div>
+                <div class="bar"><div class="bar-fill" style="width:${pct}%;background:${battCol(d.battery)};"></div></div>
+              </div>
+            </div>
+            ${faultHtml}${offHtml}
+            <div class="actions">
+              <button class="btn-primary span-2" ${!d.online?"disabled":""} onclick="act('${d.id}','start')">▶ Убрать</button>
+              <button class="btn-sec" ${!d.online?"disabled":""} onclick="act('${d.id}','pause')">⏸ Пауза</button>
+              <button class="btn-sec" ${!d.online?"disabled":""} onclick="act('${d.id}','dock')">⌂ На базу</button>
+              <button class="btn-sec" ${!d.online?"disabled":""} onclick="act('${d.id}','seek')">♪ Найти</button>
+              ${cap.has_dust_collection ? `<button class="btn-sec" ${!d.online?"disabled":""} onclick="act('${d.id}','empty_dust')">💨 Пыль в базу</button>` : `<button class="btn-sec" onclick="act('${d.id}','refresh')">⟳ Обновить</button>`}
+              ${cap.has_reset_map ? `<button class="btn-warn span-2" ${!d.online?"disabled":""} onclick="confirmResetMap('${d.id}','${d.name}')">🗺️ Сбросить старую карту (после переноса базы)</button>` : ""}
+            </div>
+            ${sucHtml}${cisHtml}
+          </div>`;
+      }).join("");
+
+      const sel = document.getElementById("schedDev");
+      if (sel.options.length === 0) {
+        sel.innerHTML = sorted.map(d => `<option value="${d.id}">${d.name}</option>`).join("");
+      }
+    }
+
+    function renderSchedules(scheds, devs) {
+      const names = Object.fromEntries(devs.map(d => [d.id, d.name]));
+      const dRu = Object.fromEntries(DAYS);
+      const wrap = document.getElementById("schedList");
+      if (!scheds.length) {
+        wrap.innerHTML = `<div class="sub">Графиков пока нет — добавь выше.</div>`;
+        return;
+      }
+      wrap.innerHTML = scheds.map(s => `
+        <div class="item">
+          <div>
+            <div><strong>${s.time}</strong> — ${names[s.device_id] || s.device_id} ${s.suction ? `(${s.suction})` : ""}</div>
+            <div class="sub">${(s.days||[]).map(x => dRu[x]||x).join(", ")} ${s.next_run ? "• след.: " + s.next_run.replace("T"," ") : "• выключено"}</div>
+          </div>
+          <div style="display:flex;gap:6px;">
+            <button class="btn-sec btn-sm" onclick="toggleSched('${s.id}', ${!s.enabled})">${s.enabled ? "Выкл" : "Вкл"}</button>
+            <button class="btn-danger btn-sm" onclick="delSched('${s.id}')">✕</button>
+          </div>
+        </div>`).join("");
+    }
+
+    function renderEvents(evts) {
+      const wrap = document.getElementById("eventsList");
+      if (!evts.length) { wrap.innerHTML = `<div class="sub">Событий пока нет.</div>`; return; }
+      wrap.innerHTML = evts.map(e => `
+        <div class="evt ${e.level||"info"}">
+          <div class="evt-hdr"><strong>${e.device_name}</strong><span>${e.ts.replace("T"," ")}</span></div>
+          <div>${e.message}</div>
+        </div>`).join("");
+    }
+
+    function updateBackendView() {
+      const b = document.getElementById("mBackend").value;
+      document.getElementById("secSpotify").style.display = b === "spotify" ? "block" : "none";
+      document.getElementById("secLocal").style.display = b !== "spotify" ? "block" : "none";
+    }
+
+    function renderMedia(m, force = false) {
+      if (!m) return;
+      const badge = document.getElementById("musicStateBadge");
+      badge.className = "badge " + (m.music_playing ? "badge-sp" : "badge-off");
+      badge.textContent = m.music_playing ? ("▶ " + (m.current_track || "Играет")) : "Стоп";
+
+      const sp = m.spotify || {};
+      const spBadge = document.getElementById("spStatusBadge");
+      spBadge.className = "badge " + (sp.connected ? "badge-sp" : "badge-off");
+      spBadge.textContent = sp.connected ? "Spotify подключён" : "Не подключён";
+      document.getElementById("spLoginBtn").style.display = sp.configured && !sp.connected ? "inline-block" : "none";
+      document.getElementById("spDiscBtn").style.display = sp.connected ? "inline-flex" : "none";
+
+      const spHint = document.getElementById("spNotCfg");
+      if (!sp.configured) {
+        spHint.style.display = "block";
+        spHint.textContent =
+          "Чтобы включить логин в Spotify:\n" +
+          "1. Создай бесплатное приложение на https://developer.spotify.com/dashboard\n" +
+          "2. Добавь Redirect URI: " + (sp.redirect_uri || (location.origin + "/api/spotify/callback")) + "\n" +
+          "3. Пропиши SPOTIFY_CLIENT_ID и SPOTIFY_CLIENT_SECRET в .env и перезапусти сервер.";
+      } else {
+        spHint.style.display = "none";
+      }
+
+      const errBox = document.getElementById("mediaErrBox");
+      if (m.last_error) { errBox.style.display = "block"; errBox.textContent = m.last_error; }
+      else { errBox.style.display = "none"; }
+
+      if (mediaHydrated && !force) return;
+      mediaHydrated = true;
+      const c = m.config || {};
+      document.getElementById("mR2Enabled").checked = !!c.r2d2_enabled;
+      document.getElementById("mR2Start").checked = !!c.r2d2_on_start;
+      document.getElementById("mR2Finish").checked = !!c.r2d2_on_finish;
+      document.getElementById("mR2Error").checked = !!c.r2d2_on_error;
+      document.getElementById("mR2Vol").value = c.r2d2_volume ?? 0.9;
+      document.getElementById("mServerAudio").checked = !!c.server_audio_enabled;
+      document.getElementById("mBrowserAudio").checked = !!c.browser_audio_enabled;
+      document.getElementById("mMusicEnabled").checked = !!c.music_enabled;
+      document.getElementById("mBackend").value = c.music_backend || "spotify";
+      document.getElementById("mMusicVol").value = c.music_volume ?? 0.55;
+      document.getElementById("mSpPlaylist").value = c.spotify_playlist_url || "";
+      updateBackendView();
+
+      const files = m.music_files || [];
+      const sel = document.getElementById("mLocalTrack");
+      sel.innerHTML = `<option value="__shuffle__">🔀 Случайный рок-трек</option>` +
+        files.map(f => `<option value="${f}">${f}</option>`).join("");
+      sel.value = c.local_track || "__shuffle__";
+
+      document.getElementById("tracksList").innerHTML = files.map(f => `
+        <div class="item">
+          <span style="font-size:12.5px; word-break:break-all;">${f}</span>
+          <button class="btn-danger btn-sm" onclick="delTrack('${encodeURIComponent(f)}')">✕</button>
+        </div>`).join("");
+
+      if (sp.connected) loadSpotifyDevices(c.spotify_device_id);
+    }
+
+    function applyState(data, forceMedia = false) {
+      state = data;
+      document.getElementById("hdrSub").textContent = `Транспорт: ${data.transport_mode.toUpperCase()} • ${data.devices.filter(d=>d.online).length}/${data.devices.length} онлайн`;
+      document.getElementById("addrChip").textContent = data.server_ip ? `${data.server_ip}:${data.port}` : location.host;
+      document.getElementById("updTime").textContent = new Date().toLocaleTimeString();
+      renderDevices(data.devices);
+      renderSchedules(data.schedules, data.devices);
+      renderEvents(data.events);
+      renderMedia(data.media, forceMedia);
+
+      if (!notifHydrated && data.notifications) {
+        notifHydrated = true;
+        document.getElementById("nTgEn").checked = !!data.notifications.telegram_enabled;
+        document.getElementById("nTgTok").value = data.notifications.telegram_bot_token || "";
+        document.getElementById("nTgChat").value = data.notifications.telegram_chat_id || "";
+        document.getElementById("nMacEn").checked = !!data.notifications.macos_enabled;
+      }
+    }
+
+    async function apiFetch(url, opts = {}) {
+      const res = await fetch(url, opts);
+      if (res.status === 401) {
+        document.getElementById("pinOverlay").style.display = "grid";
+        throw new Error("Требуется PIN");
+      }
+      return res;
+    }
+
+    async function submitPin() {
+      const pin = document.getElementById("pinInput").value.trim();
+      const res = await fetch("/api/auth/login", {
+        method: "POST",
+        headers: {"Content-Type":"application/json"},
+        body: JSON.stringify({pin})
+      });
+      if (res.ok) {
+        document.getElementById("pinOverlay").style.display = "none";
+        await refreshState(true);
+        connectWs();
+      } else {
+        toast("Неверный PIN");
+      }
+    }
+
+    async function refreshState(forceMedia = false) {
+      try {
+        const res = await apiFetch("/api/state");
+        applyState(await res.json(), forceMedia);
+      } catch (e) {}
+    }
+
+    function handleAudioEvent(evt) {
+      const musicEl = document.getElementById("browserMusicEl");
+      if (evt.action === "r2d2" && evt.url) {
+        const a = new Audio(evt.url);
+        a.volume = Math.min(1, evt.volume ?? 0.9);
+        a.play().catch(() => {});
+      } else if (evt.action === "music_start" && evt.url) {
+        musicEl.src = evt.url;
+        musicEl.volume = Math.min(1, evt.volume ?? 0.55);
+        musicEl.play().catch(() => toast("Кликни по странице, чтобы браузер разрешил автозапуск звука"));
+      } else if (evt.action === "music_stop") {
+        musicEl.pause();
+      }
+    }
+
+    function connectWs() {
+      const proto = location.protocol === "https:" ? "wss:" : "ws:";
+      const ws = new WebSocket(`${proto}//${location.host}/ws`);
+      const dot = document.getElementById("wsDot");
+      ws.onopen = () => dot.classList.add("ok");
+      ws.onclose = () => { dot.classList.remove("ok"); setTimeout(connectWs, 3000); };
+      ws.onmessage = (ev) => {
+        try {
+          const msg = JSON.parse(ev.data);
+          if (msg.type === "state") applyState(msg.data, false);
+          if (msg.type === "audio") handleAudioEvent(msg);
+        } catch (e) {}
+      };
+    }
+
+    async function act(devId, action, value = null) {
+      toast("Отправляем команду...");
+      const res = await apiFetch(`/api/devices/${devId}/action`, {
+        method: "POST", headers: {"Content-Type":"application/json"},
+        body: JSON.stringify({action, value})
+      });
+      const d = await res.json();
+      toast(d.ok ? (d.message || "Готово") : ("Ошибка: " + (d.error || "сбой")));
+      await refreshState();
+    }
+
+    function confirmResetMap(devId, name) {
+      if (confirm(`Сбросить старую карту в ${name}?\n\nПосле сброса убедись, что робот стоит на новой базе, и запусти одну полную уборку от базы — он запомнит новое место станции.`)) {
+        act(devId, "reset_map");
+      }
+    }
+
+    async function scanDevices() {
+      const btn = document.getElementById("scanBtn");
+      btn.disabled = true; btn.textContent = "⟳ Сканирую...";
+      try {
+        const res = await apiFetch("/api/scan", {method: "POST"});
+        const d = await res.json();
+        toast(`Найдено роботов: ${(d.matched||[]).length}`);
+        await refreshState();
+      } finally { btn.disabled = false; btn.textContent = "⟳ Скан сети"; }
+    }
+
+    async function addSchedule() {
+      const days = [...selDays];
+      if (!days.length) return toast("Выбери хотя бы один день");
+      const res = await apiFetch("/api/schedules", {
+        method: "POST", headers: {"Content-Type":"application/json"},
+        body: JSON.stringify({
+          device_id: document.getElementById("schedDev").value,
+          time: document.getElementById("schedTime").value,
+          days, suction: document.getElementById("schedSuction").value
+        })
+      });
+      if (res.ok) { toast("График добавлен"); await refreshState(); }
+    }
+    async function toggleSched(id, enabled) {
+      await apiFetch(`/api/schedules/${id}`, {method:"PATCH", headers:{"Content-Type":"application/json"}, body:JSON.stringify({enabled})});
+      await refreshState();
+    }
+    async function delSched(id) {
+      await apiFetch(`/api/schedules/${id}`, {method:"DELETE"});
+      toast("График удалён"); await refreshState();
+    }
+
+    async function saveMedia() {
+      const payload = {
+        r2d2_enabled: document.getElementById("mR2Enabled").checked,
+        r2d2_on_start: document.getElementById("mR2Start").checked,
+        r2d2_on_finish: document.getElementById("mR2Finish").checked,
+        r2d2_on_error: document.getElementById("mR2Error").checked,
+        r2d2_volume: parseFloat(document.getElementById("mR2Vol").value),
+        server_audio_enabled: document.getElementById("mServerAudio").checked,
+        browser_audio_enabled: document.getElementById("mBrowserAudio").checked,
+        music_enabled: document.getElementById("mMusicEnabled").checked,
+        music_backend: document.getElementById("mBackend").value,
+        music_volume: parseFloat(document.getElementById("mMusicVol").value),
+        local_track: document.getElementById("mLocalTrack").value,
+        spotify_device_id: document.getElementById("mSpDevice").value,
+        spotify_playlist_url: document.getElementById("mSpPlaylist").value.trim(),
+      };
+      const res = await apiFetch("/api/media/settings", {
+        method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify(payload)
+      });
+      if (res.ok) toast("Медиа-настройки сохранены");
+    }
+
+    async function testR2D2(kind) {
+      await saveMedia();
+      await apiFetch(`/api/media/r2d2/${kind}`, {method:"POST"});
+      toast("R2-D2: " + kind);
+    }
+
+    async function musicAction(cmd) {
+      if (cmd === "start") await saveMedia();
+      const res = await apiFetch(`/api/media/music/${cmd}`, {method:"POST"});
+      const d = await res.json();
+      toast(d.ok ? (d.message || (cmd==="start" ? "Рок запущен!" : "Остановлено")) : ("Ошибка: " + d.error));
+      await refreshState();
+    }
+
+    function setRockPreset(url) {
+      document.getElementById("mSpPlaylist").value = url;
+      toast("Плейлист выбран — нажми «Сохранить»");
+    }
+
+    async function loadSpotifyDevices(selectedId = null) {
+      const res = await apiFetch("/api/spotify/devices");
+      const d = await res.json();
+      if (!d.ok) { toast(d.error || "Не удалось получить устройства Spotify"); return; }
+      const sel = document.getElementById("mSpDevice");
+      const cur = selectedId !== null ? selectedId : sel.value;
+      sel.innerHTML = `<option value="">Активное устройство Spotify Connect</option>` +
+        (d.devices || []).map(dev => `<option value="${dev.id}">${dev.name} (${dev.type})${dev.is_active ? " • активен" : ""}</option>`).join("");
+      sel.value = cur || "";
+      if (selectedId === null) toast(`Найдено устройств Spotify: ${(d.devices||[]).length}`);
+    }
+
+    async function spotifyDisconnect() {
+      await apiFetch("/api/spotify/disconnect", {method:"POST"});
+      toast("Spotify отключён");
+      await refreshState(true);
+    }
+
+    async function uploadTrack(input) {
+      if (!input.files || !input.files[0]) return;
+      const fd = new FormData();
+      fd.append("file", input.files[0]);
+      toast("Загружаю трек...");
+      const res = await apiFetch("/api/media/music/upload", {method:"POST", body:fd});
+      const d = await res.json();
+      toast(res.ok ? ("Трек загружен: " + d.filename) : ("Ошибка: " + (d.detail || "сбой")));
+      input.value = "";
+      await refreshState(true);
+    }
+
+    async function delTrack(fname) {
+      await apiFetch(`/api/media/music/${fname}`, {method:"DELETE"});
+      toast("Трек удалён");
+      await refreshState(true);
+    }
+
+    async function saveNotif() {
+      await apiFetch("/api/notifications", {
+        method:"POST", headers:{"Content-Type":"application/json"},
+        body: JSON.stringify({
+          telegram_enabled: document.getElementById("nTgEn").checked,
+          telegram_bot_token: document.getElementById("nTgTok").value.trim(),
+          telegram_chat_id: document.getElementById("nTgChat").value.trim(),
+          macos_enabled: document.getElementById("nMacEn").checked
+        })
+      });
+      toast("Уведомления сохранены");
+    }
+    async function testNotif() {
+      await apiFetch("/api/notifications/test", {method:"POST"});
+      toast("Тестовое уведомление отправлено");
+    }
+
+    // Init
+    renderDays();
+    const h = location.hash.replace("#", "");
+    if (["control","schedule","media"].includes(h)) openTab(h);
+    const qs = new URLSearchParams(location.search);
+    if (qs.get("spotify_ok")) toast("Spotify успешно подключён!");
+    if (qs.get("spotify_error")) toast("Spotify ошибка: " + qs.get("spotify_error"));
+    refreshState(true).then(connectWs);
+  </script>
+</body>
+</html>

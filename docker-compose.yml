@@ -1,0 +1,15 @@
+services:
+  sheliki-control:
+    build: .
+    container_name: sheliki-control
+    restart: unless-stopped
+    env_file:
+      - .env
+    # Use host networking on a home Linux server / Raspberry Pi for direct LAN discovery (TCP 6668).
+    # On an external VPS with TRANSPORT_MODE=cloud, comment out network_mode and uncomment ports below.
+    network_mode: host
+    # ports:
+    #   - "8799:8799"
+    volumes:
+      - ./data:/app/data
+      - ./media:/app/media
