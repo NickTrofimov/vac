@@ -11,7 +11,13 @@ from typing import Any, Callable, Dict, List, Optional
 
 from src.config import ConfigStore, Settings
 from src.media.player import MediaOrchestrator
-from src.models import ACTIVE_CLEANING_STATUSES, STATUS_LABELS, VacuumDevice
+from src.models import (
+    ACTIVE_CLEANING_STATUSES,
+    STATUS_LABELS,
+    UNJAMMABLE_FAULT_CODES,
+    UNSAFE_UNJAM_FAULT_CODES,
+    VacuumDevice,
+)
 from src.transport.base import VacuumTransport
 from src.transport.tuya_lan import TuyaLanTransport
 from src.voicepack import VoicePackManager
@@ -45,6 +51,8 @@ class VacuumController:
         self._prev_fault: Dict[str, int] = {}
         self._low_batt_alerted: set[str] = set()
         self._last_auto_scan: float = 0.0
+        self._unjam_attempts: Dict[str, int] = {}
+        self._last_unjam_ts: Dict[str, float] = {}
 
         self.load_devices()
 
@@ -274,7 +282,116 @@ class VacuumController:
             self._notify_state_change()
             return {"ok": ok, "error": err, "device": dev.to_dict()}
 
+        if action == "direction":
+            if "direction_control" not in dev.code_to_dp:
+                return {"ok": False, "error": "Ручное управление движением не поддерживается"}
+            direction = str(value or "stop")
+            valid_dirs = dev.direction_options or ["backward", "turn_left", "turn_right", "stop"]
+            if direction not in valid_dirs:
+                return {"ok": False, "error": f"Доступные направления: {valid_dirs}"}
+            ok, err = self.transport.send_codes(dev, {"direction_control": direction})
+            self.append_event("info" if ok else "error", dev.name, dev.id, f"Движение -> {direction}: {'OK' if ok else err}")
+            self._notify_state_change()
+            return {"ok": ok, "error": err, "device": dev.to_dict()}
+
+        if action == "unjam":
+            unjam_cfg = self.config_store.load().get("unjam", {})
+            resume = bool(value) if isinstance(value, bool) else bool(unjam_cfg.get("resume_after", True))
+            return self.unjam_robot(dev, source=source, resume_after=resume)
+
         return {"ok": False, "error": f"Неизвестная команда: {action}"}
+
+    def unjam_robot(
+        self,
+        dev: VacuumDevice,
+        source: str = "manual",
+        resume_after: bool = True,
+        pulse_sec: float = 0.55,
+    ) -> Dict[str, Any]:
+        """Stop forward drive, reverse out of tangle/obstacle, turn away, and optionally resume cleaning."""
+        if "direction_control" not in dev.code_to_dp:
+            return {"ok": False, "error": "Модель не поддерживает ручной реверс (DP direction_control)"}
+
+        fault_codes = {f["code"] for f in dev.faults}
+        unsafe = fault_codes & UNSAFE_UNJAM_FAULT_CODES
+        if unsafe:
+            msg = f"Отмена авто-реверса ради безопасности (ошибки: {', '.join(sorted(unsafe))})"
+            self.append_event("warn", dev.name, dev.id, msg)
+            self._notify_state_change()
+            return {"ok": False, "error": msg, "device": dev.to_dict()}
+
+        unjam_cfg = self.config_store.load().get("unjam", {})
+        pulses = max(1, min(6, int(unjam_cfg.get("reverse_pulses", 3))))
+        attempt_num = self._unjam_attempts.get(dev.id, 0) + 1
+        self._unjam_attempts[dev.id] = attempt_num
+        self._last_unjam_ts[dev.id] = time.time()
+
+        # Alternate left/right escape turn across attempts
+        turn_cmd = "turn_left" if (attempt_num % 2 == 1) else "turn_right"
+
+        # 1) Immediately stop driving forward into the cable/sock
+        if "pause" in dev.code_to_dp:
+            self.transport.send_codes(dev, {"pause": True})
+        self.transport.send_codes(dev, {"direction_control": "stop"})
+        if pulse_sec > 0:
+            time.sleep(min(0.25, pulse_sec))
+
+        # 2) Back up in steady pulses so roller/wheels release the obstacle
+        ok_rev = False
+        last_err: Optional[str] = None
+        for _ in range(pulses):
+            ok, err = self.transport.send_codes(dev, {"direction_control": "backward"})
+            if ok:
+                ok_rev = True
+            else:
+                last_err = err
+            if pulse_sec > 0:
+                time.sleep(pulse_sec)
+        self.transport.send_codes(dev, {"direction_control": "stop"})
+
+        # 3) Turn away from the obstacle + short extra pull-back
+        if ok_rev:
+            self.transport.send_codes(dev, {"direction_control": turn_cmd})
+            if pulse_sec > 0:
+                time.sleep(pulse_sec * 1.2)
+            self.transport.send_codes(dev, {"direction_control": "backward"})
+            if pulse_sec > 0:
+                time.sleep(pulse_sec * 0.7)
+            self.transport.send_codes(dev, {"direction_control": "stop"})
+
+        self.poll_device(dev)
+        remaining_unjammable = {f["code"] for f in dev.faults} & UNJAMMABLE_FAULT_CODES
+        resumed = False
+
+        if ok_rev and resume_after and not remaining_unjammable and not ({f["code"] for f in dev.faults} & UNSAFE_UNJAM_FAULT_CODES):
+            cmd: Dict[str, Any] = {"power_go": True}
+            if "pause" in dev.code_to_dp:
+                cmd["pause"] = False
+            ok_go, _ = self.transport.send_codes(dev, cmd)
+            resumed = bool(ok_go)
+
+        if not ok_rev:
+            msg = f"Не удалось выполнить реверс ({source}): {last_err}"
+            self.append_event("error", dev.name, dev.id, msg)
+            self._notify_state_change()
+            return {"ok": False, "error": msg, "device": dev.to_dict()}
+
+        turn_ru = "влево" if turn_cmd == "turn_left" else "вправо"
+        status_note = "→ продолжаю уборку" if resumed else (
+            f"→ ошибка осталась ({', '.join(sorted(remaining_unjammable))})" if remaining_unjammable else "→ освобождён"
+        )
+        msg = f"↩ Вытаскивание ({source}, попытка {attempt_num}): отъезд назад + разворот {turn_ru} {status_note}"
+        self.append_event("info" if not remaining_unjammable else "warn", dev.name, dev.id, msg)
+        self._notify_state_change()
+        return {
+            "ok": True,
+            "message": msg,
+            "attempt": attempt_num,
+            "turn": turn_cmd,
+            "resumed": resumed,
+            "remaining_faults": sorted(remaining_unjammable),
+            "device": dev.to_dict(),
+        }
 
     def start_cleaning_reliable(
         self,
@@ -416,10 +533,12 @@ class VacuumController:
                 elif was_cleaning and not is_cleaning:
                     # Finished or returning to dock -> play R2-D2 finish & pause rock
                     self.media.on_cleaning_stopped(dev.id, play_finish_r2d2=True)
+                if cur_st in ("charging", "charge_done", "standby"):
+                    self._unjam_attempts[dev.id] = 0
                 self._prev_status[dev.id] = cur_st
                 changed = True
 
-            # Fault transition
+            # Fault transition + Auto-Unjam rescue when tangled/stuck!
             cur_flt = int(dev.state.get("fault") or 0)
             if cur_flt != prev_flt:
                 if cur_flt:
@@ -431,6 +550,27 @@ class VacuumController:
                     self.append_event("info", dev.name, dev.id, "Ошибки робота сброшены")
                 self._prev_fault[dev.id] = cur_flt
                 changed = True
+
+            if cur_flt and "direction_control" in dev.code_to_dp:
+                unjam_cfg = self.config_store.load().get("unjam", {})
+                fault_codes = {f["code"] for f in dev.faults}
+                can_unjam = bool(fault_codes & UNJAMMABLE_FAULT_CODES) and not (fault_codes & UNSAFE_UNJAM_FAULT_CODES)
+                max_att = int(unjam_cfg.get("max_attempts", 3))
+                cooldown = float(unjam_cfg.get("cooldown_sec", 12))
+                since_last = time.time() - self._last_unjam_ts.get(dev.id, 0.0)
+                if (
+                    unjam_cfg.get("enabled", True)
+                    and can_unjam
+                    and self._unjam_attempts.get(dev.id, 0) < max_att
+                    and since_last >= cooldown
+                ):
+                    self.unjam_robot(
+                        dev,
+                        source="auto_watchdog",
+                        resume_after=bool(unjam_cfg.get("resume_after", True)),
+                        pulse_sec=0.55 if self.settings.poll_interval_active_sec > 0 else 0.0,
+                    )
+                    changed = True
 
             # Low battery off dock
             batt = dev.battery

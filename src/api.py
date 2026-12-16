@@ -9,11 +9,12 @@ from pathlib import Path
 from typing import Any, Dict, Optional, Set
 
 from fastapi import Depends, FastAPI, File, HTTPException, Request, UploadFile, WebSocket, WebSocketDisconnect
-from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
+from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, Response
 
 from src.config import BASE_DIR, ConfigStore, Settings
 from src.controller import VacuumController
 from src.media.player import AUDIO_EXTS, MediaOrchestrator
+from src.media.r2d2 import R2D2_EMOTION_CATALOG, synth_r2d2_emotion
 from src.media.spotify import SpotifyClient
 from src.models import (
     ActionRequest,
@@ -21,6 +22,7 @@ from src.models import (
     NotificationSettingsRequest,
     ScheduleCreateRequest,
     ScheduleToggleRequest,
+    UnjamSettingsRequest,
     VoicePackFlashRequest,
     VoicePackSettingsRequest,
 )
@@ -28,7 +30,7 @@ from src.scheduler import CleaningScheduler
 from src.transport.base import VacuumTransport
 from src.transport.tuya_cloud import HybridTransport, TuyaCloudTransport
 from src.transport.tuya_lan import TuyaLanTransport, get_local_ip
-from src.voicepack import VoicePackManager
+from src.voicepack import VOICE_SAMPLE_RATE, VoicePackManager, floats_to_wav_bytes
 
 WEB_INDEX = BASE_DIR / "web" / "index.html"
 
@@ -121,6 +123,8 @@ def create_app(
             "events": controller.recent_events(60),
             "media": media.status_dict(),
             "voicepack": voicepack.status_dict(),
+            "unjam": app_cfg.get("unjam", {}),
+            "r2d2_catalog": R2D2_EMOTION_CATALOG,
             "notifications": app_cfg.get("notifications", {}),
         }
 
@@ -297,6 +301,21 @@ def create_app(
         if not target.exists() or target.suffix != ".gz":
             raise HTTPException(status_code=404, detail="Voice pack file not found")
         return FileResponse(target, media_type="application/gzip")
+
+    @app.get("/api/media/r2d2/emotion/{kind}.wav")
+    def serve_r2d2_emotion(kind: str):
+        if kind not in R2D2_EMOTION_CATALOG:
+            raise HTTPException(status_code=404, detail=f"Unknown emotion: {kind}")
+        wav_bytes = floats_to_wav_bytes(synth_r2d2_emotion(kind, sr=VOICE_SAMPLE_RATE), sr=VOICE_SAMPLE_RATE)
+        return Response(content=wav_bytes, media_type="audio/wav")
+
+    @app.post("/api/unjam/settings", dependencies=[Depends(require_pin)])
+    def update_unjam_settings(req: UnjamSettingsRequest):
+        cfg = store.load()
+        cfg["unjam"].update(req.model_dump())
+        store.save(cfg)
+        push_state()
+        return {"ok": True, "unjam": cfg["unjam"]}
 
     # ---------- Media: R2-D2 + Rock + Spotify OAuth ----------
 

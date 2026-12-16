@@ -76,7 +76,7 @@ class Settings:
             media_dir=m_dir,
             app_pin=os.getenv("APP_PIN", "").strip(),
             poll_interval_idle_sec=max(10, int(os.getenv("POLL_INTERVAL_IDLE_SEC", "30"))),
-            poll_interval_active_sec=max(3, int(os.getenv("POLL_INTERVAL_ACTIVE_SEC", "5"))),
+            poll_interval_active_sec=max(2, int(os.getenv("POLL_INTERVAL_ACTIVE_SEC", "2"))),
             auto_rescan_sec=max(30, int(os.getenv("AUTO_RESCAN_SEC", "180"))),
             spotify_client_id=os.getenv("SPOTIFY_CLIENT_ID", "").strip(),
             spotify_client_secret=os.getenv("SPOTIFY_CLIENT_SECRET", "").strip(),
@@ -129,6 +129,13 @@ def default_app_config() -> Dict[str, Any]:
             "last_voice_id": 4,
             "robot_volume": 100,
         },
+        "unjam": {
+            "enabled": True,
+            "max_attempts": 3,
+            "cooldown_sec": 12,
+            "reverse_pulses": 3,
+            "resume_after": True,
+        },
         "media": {
             "r2d2_enabled": False,
             "r2d2_on_start": True,
@@ -170,7 +177,7 @@ class ConfigStore:
                 return base
             try:
                 saved = json.loads(self.path.read_text(encoding="utf-8"))
-                for section in ("voicepack", "media", "notifications"):
+                for section in ("voicepack", "unjam", "media", "notifications"):
                     if isinstance(saved.get(section), dict):
                         base[section].update(saved[section])
                 if isinstance(saved.get("schedules"), list):

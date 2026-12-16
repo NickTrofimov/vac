@@ -17,11 +17,13 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
 from src.config import ConfigStore, Settings
+from src.media.r2d2 import synth_r2d2_emotion
 from src.models import VacuumDevice
 
 VOICE_SAMPLE_RATE = 16000
 
 # Verified root WAV filename groups for Tuya LiDAR D60S MAX firmware.
+# Each situation maps to its own distinct Ben Burtt-style R2-D2 vocalization!
 # Using POSIX hardlinks (LNKTYPE) keeps unpacked flash usage at 1x per group.
 START_CLEAN_NAMES: List[str] = [
     "start_clean.wav",
@@ -42,7 +44,15 @@ START_CLEAN_NAMES: List[str] = [
     "start_sweep_mop.wav",
 ]
 
-FINISH_DOCK_NAMES: List[str] = [
+FINISH_CLEAN_NAMES: List[str] = [
+    "clean_finish.wav",
+    "finish_clean.wav",
+    "clean_done.wav",
+    "clean_complete.wav",
+    "sweep_finish.wav",
+]
+
+DOCK_RETURN_NAMES: List[str] = [
     "back_dock.wav",
     "goto_charge.wav",
     "go_charge.wav",
@@ -54,26 +64,28 @@ FINISH_DOCK_NAMES: List[str] = [
     "go_home.wav",
     "return_home.wav",
     "dock.wav",
-    "clean_finish.wav",
-    "finish_clean.wav",
-    "clean_done.wav",
-    "clean_complete.wav",
-    "sweep_finish.wav",
+]
+
+CHARGING_NAMES: List[str] = [
     "charging.wav",
     "charge_start.wav",
     "start_charge.wav",
     "charge_done.wav",
     "charge_complete.wav",
+]
+
+PAUSE_STOP_NAMES: List[str] = [
     "pause.wav",
     "paused.wav",
     "pause_clean.wav",
     "clean_pause.wav",
+    "pause_sweep.wav",
     "stop_clean.wav",
     "clean_stop.wav",
     "stop.wav",
 ]
 
-SEEK_VOLUME_NAMES: List[str] = [
+SEEK_NAMES: List[str] = [
     "find_me.wav",
     "findme.wav",
     "find_robot.wav",
@@ -82,6 +94,9 @@ SEEK_VOLUME_NAMES: List[str] = [
     "here.wav",
     "im_here.wav",
     "i_am_here.wav",
+]
+
+VOLUME_NAMES: List[str] = [
     "volume.wav",
     "vol.wav",
     "volume_change.wav",
@@ -90,20 +105,56 @@ SEEK_VOLUME_NAMES: List[str] = [
     "beep.wav",
     "ding.wav",
     "di.wav",
-    "power_on.wav",
-    "boot.wav",
-    "standby.wav",
 ]
 
-ERROR_FAULT_NAMES: List[str] = [
+SCREAM_STUCK_NAMES: List[str] = [
     "error.wav",
     "fault.wav",
     "robot_trap.wav",
     "stuck.wav",
     "wheel_sus.wav",
+    "l_wheel_sus.wav",
+    "r_wheel_sus.wav",
+    "wheel_wind.wav",
+    "l_wheel_wind.wav",
+    "r_wheel_wind.wav",
+    "roll_brush.wav",
+    "side_brush.wav",
+    "l_side_brush.wav",
+    "r_side_brush.wav",
+    "anti_falling.wav",
+    "lidar_stuck.wav",
+]
+
+LOW_BATTERY_NAMES: List[str] = [
     "low_power.wav",
     "lower_power.wav",
+    "low_battery.wav",
+    "battery_low.wav",
 ]
+
+GRUMPY_BUMP_NAMES: List[str] = [
+    "collision.wav",
+    "bumper.wav",
+    "dust_full.wav",
+    "no_dust_box.wav",
+    "dest_unreach.wav",
+    "tank.wav",
+]
+
+BOOT_RESUME_NAMES: List[str] = [
+    "power_on.wav",
+    "boot.wav",
+    "standby.wav",
+    "resume.wav",
+    "resume_clean.wav",
+    "continue_clean.wav",
+]
+
+# Legacy aliases kept for backwards compatibility
+FINISH_DOCK_NAMES = FINISH_CLEAN_NAMES + DOCK_RETURN_NAMES + CHARGING_NAMES + PAUSE_STOP_NAMES
+SEEK_VOLUME_NAMES = SEEK_NAMES + VOLUME_NAMES + BOOT_RESUME_NAMES
+ERROR_FAULT_NAMES = SCREAM_STUCK_NAMES + LOW_BATTERY_NAMES + GRUMPY_BUMP_NAMES
 
 VOICE_STATUS_LABELS: Dict[int, str] = {
     0: "ошибка/сброс",
@@ -157,38 +208,7 @@ def decode_voice_0x35(b64_val: str) -> Optional[Tuple[int, int, int]]:
     return voice_id, status, progress
 
 
-# ---------- 16kHz R2-D2 Synth & Audio Conditioning ----------
-
-
-def _synth_chirp(
-    f_start: float,
-    f_end: float,
-    dur: float,
-    amp: float = 0.76,
-    fm_rate: float = 0.0,
-    fm_depth: float = 0.0,
-    sr: int = VOICE_SAMPLE_RATE,
-) -> List[float]:
-    n = max(1, int(sr * dur))
-    out: List[float] = []
-    phase = 0.0
-    for i in range(n):
-        t = i / sr
-        u = i / n
-        fade = min(0.012, dur * 0.2)
-        if t < fade:
-            env = t / fade
-        elif t > dur - fade:
-            env = max(0.0, (dur - t) / fade)
-        else:
-            env = 1.0
-        freq = f_start * ((f_end / max(1.0, f_start)) ** u)
-        if fm_rate > 0.0 and fm_depth > 0.0:
-            freq += math.sin(2.0 * math.pi * fm_rate * t) * fm_depth
-        phase += 2.0 * math.pi * max(40.0, freq) / sr
-        val = 0.72 * math.sin(phase) + 0.20 * math.sin(2.0 * phase) + 0.08 * math.sin(3.0 * phase)
-        out.append(val * env * amp)
-    return out
+# ---------- 16kHz R2-D2 Synth Wrappers & Audio Conditioning ----------
 
 
 def _silence(dur: float, sr: int = VOICE_SAMPLE_RATE) -> List[float]:
@@ -196,49 +216,19 @@ def _silence(dur: float, sr: int = VOICE_SAMPLE_RATE) -> List[float]:
 
 
 def r2d2_start_samples(sr: int = VOICE_SAMPLE_RATE) -> List[float]:
-    s: List[float] = []
-    s += _synth_chirp(1150, 2400, 0.09, 0.78, sr=sr)
-    s += _silence(0.03, sr=sr)
-    s += _synth_chirp(2600, 1750, 0.08, 0.72, sr=sr)
-    s += _silence(0.025, sr=sr)
-    s += _synth_chirp(1400, 3100, 0.14, 0.80, fm_rate=38, fm_depth=140, sr=sr)
-    s += _silence(0.035, sr=sr)
-    s += _synth_chirp(2200, 2900, 0.07, 0.72, sr=sr)
-    s += _silence(0.02, sr=sr)
-    s += _synth_chirp(1800, 3550, 0.20, 0.82, fm_rate=26, fm_depth=90, sr=sr)
-    return s
+    return synth_r2d2_emotion("start", sr=sr)
 
 
 def r2d2_finish_samples(sr: int = VOICE_SAMPLE_RATE) -> List[float]:
-    s: List[float] = []
-    s += _synth_chirp(2800, 2100, 0.10, 0.75, sr=sr)
-    s += _silence(0.03, sr=sr)
-    s += _synth_chirp(1950, 2650, 0.11, 0.75, fm_rate=30, fm_depth=80, sr=sr)
-    s += _silence(0.03, sr=sr)
-    s += _synth_chirp(2450, 1650, 0.12, 0.72, sr=sr)
-    s += _silence(0.025, sr=sr)
-    s += _synth_chirp(1500, 2250, 0.20, 0.78, fm_rate=20, fm_depth=55, sr=sr)
-    return s
+    return synth_r2d2_emotion("finish", sr=sr)
 
 
 def r2d2_seek_samples(sr: int = VOICE_SAMPLE_RATE) -> List[float]:
-    s: List[float] = []
-    s += _synth_chirp(1600, 2800, 0.11, 0.78, fm_rate=25, fm_depth=70, sr=sr)
-    s += _silence(0.04, sr=sr)
-    s += _synth_chirp(2500, 1900, 0.09, 0.72, sr=sr)
-    s += _silence(0.03, sr=sr)
-    s += _synth_chirp(1900, 3300, 0.16, 0.80, fm_rate=32, fm_depth=110, sr=sr)
-    return s
+    return synth_r2d2_emotion("seek", sr=sr)
 
 
 def r2d2_error_samples(sr: int = VOICE_SAMPLE_RATE) -> List[float]:
-    s: List[float] = []
-    s += _synth_chirp(3200, 2900, 0.09, 0.80, fm_rate=42, fm_depth=180, sr=sr)
-    s += _silence(0.03, sr=sr)
-    s += _synth_chirp(2950, 920, 0.42, 0.84, fm_rate=28, fm_depth=110, sr=sr)
-    s += _silence(0.04, sr=sr)
-    s += _synth_chirp(1100, 620, 0.22, 0.78, sr=sr)
-    return s
+    return synth_r2d2_emotion("scream", sr=sr)
 
 
 def floats_to_wav_bytes(samples: List[float], sr: int = VOICE_SAMPLE_RATE) -> bytes:
@@ -391,15 +381,24 @@ def build_voice_pack_tarball(
         )
 
     start_wav = floats_to_wav_bytes(start_samples, sr=sr)
-    finish_wav = floats_to_wav_bytes(r2d2_finish_samples(sr=sr), sr=sr)
-    seek_wav = floats_to_wav_bytes(r2d2_seek_samples(sr=sr), sr=sr)
-    error_wav = floats_to_wav_bytes(r2d2_error_samples(sr=sr), sr=sr)
+    emotion_groups = [
+        (FINISH_CLEAN_NAMES, "finish"),
+        (DOCK_RETURN_NAMES, "dock"),
+        (CHARGING_NAMES, "charging"),
+        (PAUSE_STOP_NAMES, "pause"),
+        (SEEK_NAMES, "seek"),
+        (VOLUME_NAMES, "volume"),
+        (SCREAM_STUCK_NAMES, "scream"),
+        (LOW_BATTERY_NAMES, "sad"),
+        (GRUMPY_BUMP_NAMES, "grumpy"),
+        (BOOT_RESUME_NAMES, "boot"),
+    ]
 
     with tarfile.open(out_path, "w:gz", compresslevel=6) as tar:
         _add_hardlink_group(tar, START_CLEAN_NAMES, start_wav)
-        _add_hardlink_group(tar, FINISH_DOCK_NAMES, finish_wav)
-        _add_hardlink_group(tar, SEEK_VOLUME_NAMES, seek_wav)
-        _add_hardlink_group(tar, ERROR_FAULT_NAMES, error_wav)
+        for names, emotion in emotion_groups:
+            wav_b = floats_to_wav_bytes(synth_r2d2_emotion(emotion, sr=sr), sr=sr)
+            _add_hardlink_group(tar, names, wav_b)
 
     raw = out_path.read_bytes()
     return {

@@ -71,6 +71,36 @@ FAULT_LABELS: Dict[str, str] = {
     "bumper_stuck": "Залип бампер",
 }
 
+# Faults where backing up + turning away can free a tangled cord/sock/rug edge
+UNJAMMABLE_FAULT_CODES = frozenset(
+    {
+        "l_wheel_wind",
+        "r_wheel_wind",
+        "wheel_wind",
+        "l_side_brush",
+        "r_side_brush",
+        "side_brush",
+        "roll_brush",
+        "collision",
+        "bumper_stuck",
+        "robot_trap",
+        "lidar_stuck",
+        "dest_unreach",
+    }
+)
+
+# Safety lock: NEVER auto-reverse on cliff/stairs/power faults!
+UNSAFE_UNJAM_FAULT_CODES = frozenset(
+    {
+        "anti_falling",
+        "cliff_stuck",
+        "battery_fault",
+        "charge_fault",
+        "fan",
+        "no_dust_box",
+    }
+)
+
 
 def decode_fault_bitmap(fault_val: Any, labels: List[str]) -> List[Dict[str, str]]:
     if not fault_val:
@@ -104,6 +134,7 @@ class VacuumDevice:
     suction_options: List[str]
     cistern_options: List[str]
     mode_options: List[str]
+    direction_options: List[str] = field(default_factory=list)
     ip: Optional[str] = None
     mac: Optional[str] = None
     version: float = 3.5
@@ -161,6 +192,7 @@ class VacuumDevice:
             suction_options=parse_range("suction"),
             cistern_options=parse_range("cistern"),
             mode_options=parse_range("mode"),
+            direction_options=parse_range("direction_control"),
             ip=net.get("ip") or cloud_info.get("IP"),
             mac=net.get("mac") or cloud_info.get("Mac"),
             version=float(net.get("version") or 3.5),
@@ -240,6 +272,8 @@ class VacuumDevice:
                 "has_reset_map": "reset_map" in self.code_to_dp,
                 "has_voice_data": "voice_data" in self.code_to_dp,
                 "has_volume": "volume_set" in self.code_to_dp,
+                "has_direction_control": "direction_control" in self.code_to_dp,
+                "direction_options": self.direction_options,
                 "suction_options": self.suction_options,
                 "cistern_options": self.cistern_options,
             },
@@ -300,3 +334,11 @@ class VoicePackFlashRequest(BaseModel):
     device_id: str
     pack_id: str
     start_after: bool = False
+
+
+class UnjamSettingsRequest(BaseModel):
+    enabled: bool = True
+    max_attempts: int = Field(default=3, ge=1, le=10)
+    cooldown_sec: int = Field(default=12, ge=3, le=120)
+    reverse_pulses: int = Field(default=3, ge=1, le=6)
+    resume_after: bool = True

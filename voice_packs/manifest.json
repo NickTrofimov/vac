@@ -1,66 +1,66 @@
 {
   "repo": "NickTrofimov/vac",
-  "cdn_ref": "3febf19a84136b8153896caca6eb3665a3331524",
+  "cdn_ref": "main",
   "packs": [
     {
       "id": "01_bodies",
       "name": "R2-D2 + Drowning Pool — Bodies",
       "filename": "01_bodies.tar.gz",
-      "md5": "fb99a4b8f5046a40e6d8df48b1108062",
-      "size_bytes": 2511195,
-      "duration_sec": 82.8,
+      "md5": "a5c4190da746798cc54df74e76539653",
+      "size_bytes": 2622071,
+      "duration_sec": 82.7,
       "has_music": true,
-      "cdn_url": "https://cdn.jsdelivr.net/gh/NickTrofimov/vac@3febf19a84136b8153896caca6eb3665a3331524/voice_packs/01_bodies.tar.gz"
+      "cdn_url": "https://cdn.jsdelivr.net/gh/NickTrofimov/vac@main/voice_packs/01_bodies.tar.gz"
     },
     {
       "id": "02_firestarter",
       "name": "R2-D2 + The Prodigy — Firestarter",
       "filename": "02_firestarter.tar.gz",
-      "md5": "91150c9c42f841ede27927fce498d616",
-      "size_bytes": 2511916,
-      "duration_sec": 82.8,
+      "md5": "bf2bfffc1103f6874567c756c97ece75",
+      "size_bytes": 2622642,
+      "duration_sec": 82.7,
       "has_music": true,
-      "cdn_url": "https://cdn.jsdelivr.net/gh/NickTrofimov/vac@3febf19a84136b8153896caca6eb3665a3331524/voice_packs/02_firestarter.tar.gz"
+      "cdn_url": "https://cdn.jsdelivr.net/gh/NickTrofimov/vac@main/voice_packs/02_firestarter.tar.gz"
     },
     {
       "id": "03_tuman",
       "name": "R2-D2 + Сектор Газа — Туман",
       "filename": "03_tuman.tar.gz",
-      "md5": "5f16376bc1fb0697d3d492ac5faed70a",
-      "size_bytes": 2538847,
-      "duration_sec": 82.8,
+      "md5": "4e0c9a0776201cac8e762e9f7b482aa1",
+      "size_bytes": 2649467,
+      "duration_sec": 82.7,
       "has_music": true,
-      "cdn_url": "https://cdn.jsdelivr.net/gh/NickTrofimov/vac@3febf19a84136b8153896caca6eb3665a3331524/voice_packs/03_tuman.tar.gz"
+      "cdn_url": "https://cdn.jsdelivr.net/gh/NickTrofimov/vac@main/voice_packs/03_tuman.tar.gz"
     },
     {
       "id": "04_rap_god",
       "name": "R2-D2 + Eminem — Rap God",
       "filename": "04_rap_god.tar.gz",
-      "md5": "1b84bc3289d83e13cd2ea90b29ee59c8",
-      "size_bytes": 2544969,
-      "duration_sec": 82.8,
+      "md5": "28805fc1d345e462f0a93675fd0bfa7a",
+      "size_bytes": 2655625,
+      "duration_sec": 82.7,
       "has_music": true,
-      "cdn_url": "https://cdn.jsdelivr.net/gh/NickTrofimov/vac@3febf19a84136b8153896caca6eb3665a3331524/voice_packs/04_rap_god.tar.gz"
+      "cdn_url": "https://cdn.jsdelivr.net/gh/NickTrofimov/vac@main/voice_packs/04_rap_god.tar.gz"
     },
     {
       "id": "05_meladze_krasivo",
       "name": "R2-D2 + Меладзе — Красиво (Remix)",
       "filename": "05_meladze_krasivo.tar.gz",
-      "md5": "ae5a7b7c20061d23f5f31b16648721b0",
-      "size_bytes": 2598480,
-      "duration_sec": 82.8,
+      "md5": "2873d06e4f14f3d81111cd8f3a0cf309",
+      "size_bytes": 2709428,
+      "duration_sec": 82.7,
       "has_music": true,
-      "cdn_url": "https://cdn.jsdelivr.net/gh/NickTrofimov/vac@3febf19a84136b8153896caca6eb3665a3331524/voice_packs/05_meladze_krasivo.tar.gz"
+      "cdn_url": "https://cdn.jsdelivr.net/gh/NickTrofimov/vac@main/voice_packs/05_meladze_krasivo.tar.gz"
     },
     {
       "id": "00_r2d2_only",
       "name": "Только R2-D2 (без музыки)",
       "filename": "00_r2d2_only.tar.gz",
-      "md5": "a5c4d00234589b536f8b85dedfb74522",
-      "size_bytes": 71533,
-      "duration_sec": 0.7,
+      "md5": "bf358fc7008a43e53ef2d9bfb9f7b13e",
+      "size_bytes": 182630,
+      "duration_sec": 0.6,
       "has_music": false,
-      "cdn_url": "https://cdn.jsdelivr.net/gh/NickTrofimov/vac@3febf19a84136b8153896caca6eb3665a3331524/voice_packs/00_r2d2_only.tar.gz"
+      "cdn_url": "https://cdn.jsdelivr.net/gh/NickTrofimov/vac@main/voice_packs/00_r2d2_only.tar.gz"
     }
   ]
 }

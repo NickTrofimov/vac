@@ -211,6 +211,23 @@
     <!-- PANEL 1: CONTROL -->
     <section class="panel active" id="p-control">
       <div class="grid-2" id="devicesGrid"></div>
+      <div class="card card-sp" style="margin-top:14px;">
+        <div class="card-hdr">
+          <div>
+            <strong>🛡️ Авто-вытаскивание при зажёвывании (Auto-Unjam)</strong>
+            <div class="sub">При наматывании/застревании щёток, колёс или бампера сразу даёт паузу → отъезжает назад → разворачивается → продолжает уборку (на обрывах/лестнице заблокировано ради безопасности)</div>
+          </div>
+        </div>
+        <div class="row">
+          <label class="chk" style="margin:0;"><input type="checkbox" id="uEnabled" /> Авто-реверс включён</label>
+          <label class="chk" style="margin:0;"><input type="checkbox" id="uResume" /> Продолжать уборку после освобождения</label>
+          <span class="sub">Импульсов назад:</span>
+          <input type="number" id="uPulses" min="1" max="6" value="3" style="width:60px;" />
+          <span class="sub">Макс. попыток:</span>
+          <input type="number" id="uMaxAtt" min="1" max="10" value="3" style="width:60px;" />
+          <button class="btn-primary btn-sm" onclick="saveUnjam()">💾 Сохранить</button>
+        </div>
+      </div>
     </section>
 
     <!-- PANEL 2: SCHEDULE & LOGS -->
@@ -278,6 +295,17 @@
         </div>
 
         <div class="list" id="vpPacksList"></div>
+      </div>
+
+      <!-- R2-D2 11 EMOTIONS SOUNDBOARD -->
+      <div class="card" style="margin-bottom:14px;">
+        <div class="card-hdr">
+          <div>
+            <strong>🤖 Голос R2-D2: 11 разных звуков по ситуациям (стиль Бена Бертта / ARP 2600)</strong>
+            <div class="sub">Каждый звук зашит в свой файл внутри голосового пакета пылесоса — нажми ▶ чтобы послушать</div>
+          </div>
+        </div>
+        <div class="list" id="r2CatalogList"></div>
       </div>
 
       <details style="margin-bottom:14px;">
@@ -451,6 +479,13 @@
           ? `<div class="seg"><span class="seg-lbl">Динамик:</span>${[0, 50, 80, 100].map(v =>
               `<button class="seg-b ${d.volume_set===v?"active":""}" ${!d.online?"disabled":""} onclick="act('${d.id}','volume',${v})">${v}%</button>`
             ).join("")}</div>` : "";
+        const dirHtml = cap.has_direction_control
+          ? `<div class="seg"><span class="seg-lbl">Манёвр:</span>
+              <button class="seg-b" ${!d.online?"disabled":""} onclick="act('${d.id}','direction','backward')">↩ Назад</button>
+              <button class="seg-b" ${!d.online?"disabled":""} onclick="act('${d.id}','direction','turn_left')">⟲ Влево</button>
+              <button class="seg-b" ${!d.online?"disabled":""} onclick="act('${d.id}','direction','turn_right')">⟳ Вправо</button>
+              <button class="seg-b" ${!d.online?"disabled":""} onclick="act('${d.id}','direction','stop')">⏹ Стоп</button>
+            </div>` : "";
         const vpInfo = (cap.has_voice_data && state && state.voicepack)
           ? (() => {
               const vp = state.voicepack;
@@ -487,9 +522,10 @@
               <button class="btn-sec" ${!d.online?"disabled":""} onclick="act('${d.id}','dock')">⌂ На базу</button>
               <button class="btn-sec" ${!d.online?"disabled":""} onclick="act('${d.id}','seek')">♪ Найти</button>
               ${cap.has_dust_collection ? `<button class="btn-sec" ${!d.online?"disabled":""} onclick="act('${d.id}','empty_dust')">💨 Пыль в базу</button>` : `<button class="btn-sec" onclick="act('${d.id}','refresh')">⟳ Обновить</button>`}
-              ${cap.has_reset_map ? `<button class="btn-warn span-2" ${!d.online?"disabled":""} onclick="confirmResetMap('${d.id}','${d.name}')">🗺️ Сбросить старую карту (после переноса базы)</button>` : ""}
+              ${cap.has_direction_control ? `<button class="btn-warn span-2" ${!d.online?"disabled":""} onclick="act('${d.id}','unjam')">↩ Вытащить (отъехать назад + разворот)</button>` : ""}
+              ${cap.has_reset_map ? `<button class="btn-sec span-2" ${!d.online?"disabled":""} onclick="confirmResetMap('${d.id}','${d.name}')">🗺️ Сбросить старую карту (после переноса базы)</button>` : ""}
             </div>
-            ${sucHtml}${cisHtml}${volHtml}${vpInfo}
+            ${sucHtml}${cisHtml}${volHtml}${dirHtml}${vpInfo}
           </div>`;
       }).join("");
 
@@ -597,6 +633,46 @@
     }
 
     let vpHydrated = false;
+    let unjamHydrated = false;
+    function renderR2Catalog(cat) {
+      const wrap = document.getElementById("r2CatalogList");
+      if (!cat || !wrap || wrap.dataset.rendered) return;
+      wrap.dataset.rendered = "1";
+      wrap.innerHTML = Object.entries(cat).map(([k, desc]) => `
+        <div class="item">
+          <div>
+            <div><strong>${k}</strong></div>
+            <div class="sub">${desc}</div>
+          </div>
+          <button class="btn-sec btn-sm" onclick="previewR2Emotion('${k}')">▶ Послушать</button>
+        </div>`).join("");
+    }
+    function previewR2Emotion(kind) {
+      const a = new Audio("/api/media/r2d2/emotion/" + encodeURIComponent(kind) + ".wav");
+      a.volume = 0.95;
+      a.play().catch(() => toast("Не удалось воспроизвести"));
+    }
+    function renderUnjam(u) {
+      if (!u || unjamHydrated) return;
+      unjamHydrated = true;
+      document.getElementById("uEnabled").checked = u.enabled !== false;
+      document.getElementById("uResume").checked = u.resume_after !== false;
+      document.getElementById("uPulses").value = u.reverse_pulses ?? 3;
+      document.getElementById("uMaxAtt").value = u.max_attempts ?? 3;
+    }
+    async function saveUnjam() {
+      const payload = {
+        enabled: document.getElementById("uEnabled").checked,
+        resume_after: document.getElementById("uResume").checked,
+        reverse_pulses: parseInt(document.getElementById("uPulses").value, 10) || 3,
+        max_attempts: parseInt(document.getElementById("uMaxAtt").value, 10) || 3,
+        cooldown_sec: 12,
+      };
+      const res = await apiFetch("/api/unjam/settings", {
+        method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(payload)
+      });
+      if (res.ok) toast("Настройки авто-вытаскивания сохранены");
+    }
     function renderVoicePack(vp, devs, force = false) {
       if (!vp) return;
       const packs = vp.packs || [];
@@ -691,6 +767,8 @@
       renderSchedules(data.schedules, data.devices);
       renderEvents(data.events);
       renderVoicePack(data.voicepack, data.devices, forceMedia);
+      renderR2Catalog(data.r2d2_catalog);
+      renderUnjam(data.unjam);
       renderMedia(data.media, forceMedia);
 
       if (!notifHydrated && data.notifications) {
