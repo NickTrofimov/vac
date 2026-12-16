@@ -1,0 +1,3 @@
+cd /Users/nikolaitrofimov/.gemini/antigravity/scratch/sheliki-control
+git remote add origin https://github.com/NikolaiFL-ctrl/<имя-репо>.git
+git push -u origin main
