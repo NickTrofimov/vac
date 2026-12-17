@@ -113,6 +113,9 @@ def discover_specs() -> List[Dict[str, Any]]:
     return specs
 
 
+MAX_PACK_BYTES = 3_350_000  # D60S MAX safe flash ceiling (~3.2 MiB)
+
+
 def build_all(cdn_ref: str = "main", repo_slug: str = "NickTrofimov/vac", sr: int = VOICE_SAMPLE_RATE) -> Dict[str, Any]:
     OUT_DIR.mkdir(parents=True, exist_ok=True)
     specs = discover_specs()
@@ -121,15 +124,28 @@ def build_all(cdn_ref: str = "main", repo_slug: str = "NickTrofimov/vac", sr: in
         src_name: Optional[str] = spec["source"]
         src_path = (MUSIC_DIR / src_name) if src_name else None
         out_file = OUT_DIR / f"{spec['id']}.tar.gz"
+        dur = float(spec["duration_sec"])
         meta = build_voice_pack_tarball(
             out_path=out_file,
             music_path=src_path,
             start_sec=float(spec["start_sec"]),
-            duration_sec=float(spec["duration_sec"]),
+            duration_sec=dur,
             include_r2d2_intro=True,
             link_volume_to_music=True,
             sr=sr,
         )
+        # Auto-trim if compressed tarball exceeds robot flash ceiling
+        while src_path is not None and meta["size_bytes"] > MAX_PACK_BYTES and dur > 60.0:
+            dur = max(60.0, dur * (MAX_PACK_BYTES / meta["size_bytes"]) * 0.96)
+            meta = build_voice_pack_tarball(
+                out_path=out_file,
+                music_path=src_path,
+                start_sec=float(spec["start_sec"]),
+                duration_sec=dur,
+                include_r2d2_intro=True,
+                link_volume_to_music=True,
+                sr=sr,
+            )
         entry = {
             "id": spec["id"],
             "name": spec["name"],

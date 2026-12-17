@@ -4,6 +4,7 @@ from __future__ import annotations
 import asyncio
 import json
 import re
+import urllib.parse
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any, Dict, Optional, Set
@@ -21,6 +22,7 @@ from src.models import (
     ActionRequest,
     MediaSettingsRequest,
     NotificationSettingsRequest,
+    PinLoginRequest,
     RoomCleanRequest,
     ScheduleCreateRequest,
     ScheduleToggleRequest,
@@ -39,6 +41,13 @@ from src.transport.tuya_lan import TuyaLanTransport, get_local_ip
 from src.voicepack import VOICE_SAMPLE_RATE, VoicePackManager, floats_to_wav_bytes
 
 WEB_INDEX = BASE_DIR / "web" / "index.html"
+FAVICON_SVG = (
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">'
+    '<circle cx="32" cy="32" r="28" fill="#0f172a" stroke="#38bdf8" stroke-width="5"/>'
+    '<circle cx="32" cy="32" r="10" fill="#38bdf8"/>'
+    "</svg>"
+)
+MAX_MAP_IMPORT_BYTES = 5 * 1024 * 1024
 
 
 def _safe_filename(name: str) -> str:
@@ -201,15 +210,18 @@ def create_app(
         }
 
     @app.post("/api/auth/login")
-    async def pin_login(request: Request):
-        body = await request.json()
-        pin = str(body.get("pin", "")).strip()
+    def pin_login(req: PinLoginRequest):
+        pin = req.pin.strip()
         if cfg_settings.app_pin and pin != cfg_settings.app_pin:
             raise HTTPException(status_code=401, detail="Неверный PIN")
         resp = JSONResponse({"ok": True})
         if cfg_settings.app_pin:
             resp.set_cookie("sheliki_pin", pin, httponly=True, samesite="lax", max_age=86400 * 30)
         return resp
+
+    @app.get("/favicon.ico")
+    def favicon():
+        return Response(content=FAVICON_SVG, media_type="image/svg+xml")
 
     @app.get("/")
     def index():
@@ -288,7 +300,7 @@ def create_app(
         if not dev:
             raise HTTPException(status_code=404, detail="Device not found")
         pack_id = req.pack_id
-        if pack_id == "__rotate__":
+        if pack_id in ("__rotate__", "__random_dj__"):
             picked = voicepack.pick_next_pack()
             if not picked:
                 raise HTTPException(status_code=400, detail="Нет доступных голосовых пакетов")
@@ -322,9 +334,7 @@ def create_app(
 
     @app.post("/api/unjam/settings", dependencies=[Depends(require_pin)])
     def update_unjam_settings(req: UnjamSettingsRequest):
-        cfg = store.load()
-        cfg["unjam"].update(req.model_dump())
-        store.save(cfg)
+        cfg = store.update(lambda c: c["unjam"].update(req.model_dump()))
         push_state()
         return {"ok": True, "unjam": cfg["unjam"]}
 
@@ -358,7 +368,11 @@ def create_app(
     async def import_map_binary(dev_id: str, file: UploadFile = File(...)):
         if dev_id not in controller.devices:
             raise HTTPException(status_code=404, detail="Device not found")
-        raw = await file.read()
+        raw = await file.read(MAX_MAP_IMPORT_BYTES + 1)
+        if not raw:
+            raise HTTPException(status_code=400, detail="Пустой файл карты")
+        if len(raw) > MAX_MAP_IMPORT_BYTES:
+            raise HTTPException(status_code=413, detail="Файл карты больше 5 МБ")
         try:
             decoded = map_mgr.import_raw_map(dev_id, raw)
         except Exception as exc:
@@ -368,31 +382,39 @@ def create_app(
 
     @app.post("/api/map/{dev_id}/clean_zones", dependencies=[Depends(require_pin)])
     def api_clean_zones(dev_id: str, req: ZoneCleanRequest):
+        if dev_id not in controller.devices:
+            raise HTTPException(status_code=404, detail="Device not found")
         return controller.clean_zones(dev_id, req.zones, clean_times=req.clean_times)
 
     @app.post("/api/map/{dev_id}/clean_rooms", dependencies=[Depends(require_pin)])
     def api_clean_rooms(dev_id: str, req: RoomCleanRequest):
+        if dev_id not in controller.devices:
+            raise HTTPException(status_code=404, detail="Device not found")
         return controller.clean_rooms(dev_id, req.room_ids, clean_times=req.clean_times)
 
     @app.post("/api/map/{dev_id}/goto_spot", dependencies=[Depends(require_pin)])
     def api_goto_spot(dev_id: str, req: SpotCleanRequest):
+        if dev_id not in controller.devices:
+            raise HTTPException(status_code=404, detail="Device not found")
         return controller.goto_spot(dev_id, req.x, req.y)
 
     @app.post("/api/map/{dev_id}/virtual_areas", dependencies=[Depends(require_pin)])
     def api_virtual_areas(dev_id: str, req: VirtualAreasRequest):
+        if dev_id not in controller.devices:
+            raise HTTPException(status_code=404, detail="Device not found")
         return controller.set_virtual_areas(dev_id, req.areas)
 
     @app.post("/api/map/{dev_id}/virtual_walls", dependencies=[Depends(require_pin)])
     def api_virtual_walls(dev_id: str, req: VirtualWallsRequest):
+        if dev_id not in controller.devices:
+            raise HTTPException(status_code=404, detail="Device not found")
         return controller.set_virtual_walls(dev_id, req.walls)
 
     # ---------- Media: R2-D2 + Rock + Spotify OAuth ----------
 
     @app.post("/api/media/settings", dependencies=[Depends(require_pin)])
     def update_media_settings(req: MediaSettingsRequest):
-        cfg = store.load()
-        cfg["media"].update(req.model_dump())
-        store.save(cfg)
+        store.update(lambda c: c["media"].update(req.model_dump()))
         push_state()
         return {"ok": True, "media": media.status_dict()}
 
@@ -406,14 +428,14 @@ def create_app(
     @app.get("/api/media/r2d2/{filename}")
     def serve_r2d2_file(filename: str):
         target = cfg_settings.r2d2_dir / Path(filename).name
-        if not target.exists():
+        if not target.is_file() or target.suffix.lower() != ".wav":
             raise HTTPException(status_code=404, detail="Not found")
         return FileResponse(target, media_type="audio/wav")
 
     @app.get("/api/media/music/{filename}")
     def serve_music_file(filename: str):
         target = cfg_settings.music_dir / Path(filename).name
-        if not target.exists():
+        if not target.is_file() or target.suffix.lower() not in AUDIO_EXTS:
             raise HTTPException(status_code=404, detail="Not found")
         return FileResponse(target)
 
@@ -438,9 +460,7 @@ def create_app(
         if len(content) > 60 * 1024 * 1024:
             raise HTTPException(status_code=413, detail="Файл больше 60 МБ")
         (cfg_settings.music_dir / fname).write_bytes(content)
-        cfg = store.load()
-        cfg["media"]["local_track"] = fname
-        store.save(cfg)
+        store.update(lambda c: c["media"].__setitem__("local_track", fname))
         push_state()
         return {"ok": True, "filename": fname, "music_files": media.list_music_files()}
 
@@ -462,12 +482,12 @@ def create_app(
     @app.get("/api/spotify/callback")
     def spotify_callback(code: Optional[str] = None, state: Optional[str] = None, error: Optional[str] = None):
         if error:
-            return RedirectResponse(f"/?spotify_error={error}#media")
+            return RedirectResponse(f"/?spotify_error={urllib.parse.quote(error, safe='')}#media")
         if not code or not state:
             raise HTTPException(status_code=400, detail="Missing code or state")
         ok, msg = sp_client.exchange_code(code, state)
         if not ok:
-            return RedirectResponse(f"/?spotify_error={msg}#media")
+            return RedirectResponse(f"/?spotify_error={urllib.parse.quote(msg, safe='')}#media")
         push_state()
         return RedirectResponse("/?spotify_ok=1#media")
 
@@ -488,9 +508,7 @@ def create_app(
 
     @app.post("/api/notifications", dependencies=[Depends(require_pin)])
     def update_notifications(req: NotificationSettingsRequest):
-        cfg = store.load()
-        cfg["notifications"].update(req.model_dump())
-        store.save(cfg)
+        store.update(lambda c: c["notifications"].update(req.model_dump()))
         push_state()
         return {"ok": True}
 

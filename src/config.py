@@ -171,24 +171,38 @@ class ConfigStore:
         if not self.path.exists():
             self.save(default_app_config())
 
+    def _load_unlocked(self) -> Dict[str, Any]:
+        base = default_app_config()
+        if not self.path.exists():
+            return base
+        try:
+            saved = json.loads(self.path.read_text(encoding="utf-8"))
+            for section in ("voicepack", "unjam", "media", "notifications"):
+                if isinstance(saved.get(section), dict):
+                    base[section].update(saved[section])
+            if isinstance(saved.get("schedules"), list):
+                base["schedules"] = saved["schedules"]
+        except Exception:
+            pass
+        return base
+
+    def _save_unlocked(self, cfg: Dict[str, Any]) -> None:
+        tmp = self.path.with_suffix(".tmp")
+        tmp.write_text(json.dumps(cfg, indent=2, ensure_ascii=False), encoding="utf-8")
+        tmp.replace(self.path)
+
     def load(self) -> Dict[str, Any]:
         with self._lock:
-            base = default_app_config()
-            if not self.path.exists():
-                return base
-            try:
-                saved = json.loads(self.path.read_text(encoding="utf-8"))
-                for section in ("voicepack", "unjam", "media", "notifications"):
-                    if isinstance(saved.get(section), dict):
-                        base[section].update(saved[section])
-                if isinstance(saved.get("schedules"), list):
-                    base["schedules"] = saved["schedules"]
-            except Exception:
-                pass
-            return base
+            return self._load_unlocked()
 
     def save(self, cfg: Dict[str, Any]) -> None:
         with self._lock:
-            tmp = self.path.with_suffix(".tmp")
-            tmp.write_text(json.dumps(cfg, indent=2, ensure_ascii=False), encoding="utf-8")
-            tmp.replace(self.path)
+            self._save_unlocked(cfg)
+
+    def update(self, mutator: Any) -> Dict[str, Any]:
+        """Atomically load, mutate, and persist config under a single lock."""
+        with self._lock:
+            cfg = self._load_unlocked()
+            mutator(cfg)
+            self._save_unlocked(cfg)
+            return cfg

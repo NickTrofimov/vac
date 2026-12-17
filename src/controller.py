@@ -67,6 +67,8 @@ class VacuumController:
         # Continuous Randomizer DJ state per device (streams full songs back-to-back via DP 35 + DP 26!)
         self._dj_stops: Dict[str, threading.Event] = {}
         self._dj_lock = threading.Lock()
+        self._unjam_locks: Dict[str, threading.Lock] = {}
+        self._unjam_locks_guard = threading.Lock()
 
         self.load_devices()
 
@@ -126,10 +128,19 @@ class VacuumController:
         cfg = self.config_store.load().get("notifications", {})
         if cfg.get("macos_enabled"):
             try:
-                st = title.replace('"', '\\"')
-                sm = message.replace('"', '\\"')
                 subprocess.Popen(
-                    ["osascript", "-e", f'display notification "{sm}" with title "{st}"'],
+                    [
+                        "osascript",
+                        "-e",
+                        "on run argv",
+                        "-e",
+                        "display notification (item 1 of argv) with title (item 2 of argv)",
+                        "-e",
+                        "end run",
+                        "--",
+                        str(message),
+                        str(title),
+                    ],
                     stdout=subprocess.DEVNULL,
                     stderr=subprocess.DEVNULL,
                 )
@@ -331,6 +342,12 @@ class VacuumController:
 
         return {"ok": False, "error": f"Неизвестная команда: {action}"}
 
+    def _unjam_lock_for(self, dev_id: str) -> threading.Lock:
+        with self._unjam_locks_guard:
+            if dev_id not in self._unjam_locks:
+                self._unjam_locks[dev_id] = threading.Lock()
+            return self._unjam_locks[dev_id]
+
     def unjam_robot(
         self,
         dev: VacuumDevice,
@@ -342,6 +359,21 @@ class VacuumController:
         if "direction_control" not in dev.code_to_dp:
             return {"ok": False, "error": "Модель не поддерживает ручной реверс (DP direction_control)"}
 
+        lock = self._unjam_lock_for(dev.id)
+        if not lock.acquire(blocking=False):
+            return {"ok": False, "error": "Вытаскивание уже выполняется для этого робота"}
+        try:
+            return self._unjam_robot_locked(dev, source=source, resume_after=resume_after, pulse_sec=pulse_sec)
+        finally:
+            lock.release()
+
+    def _unjam_robot_locked(
+        self,
+        dev: VacuumDevice,
+        source: str = "manual",
+        resume_after: bool = True,
+        pulse_sec: float = 0.55,
+    ) -> Dict[str, Any]:
         fault_codes = {f["code"] for f in dev.faults}
         unsafe = fault_codes & UNSAFE_UNJAM_FAULT_CODES
         if unsafe:
@@ -767,11 +799,17 @@ class VacuumController:
             return {"ok": False, "error": "Нарисуй хотя бы одну зону на карте"}
 
         origin = self._map_origin(dev_id)
-        poly_zones = [[(float(pt[0]), float(pt[1])) for pt in z] for z in zones]
-        payload_b64 = encode_zone_clean_0x28(poly_zones, origin=origin, clean_times=clean_times, version="0")
+        try:
+            poly_zones = [[(float(pt[0]), float(pt[1])) for pt in z] for z in zones]
+            payload_b64 = encode_zone_clean_0x28(poly_zones, origin=origin, clean_times=clean_times, version="0")
+        except (ValueError, TypeError, IndexError) as exc:
+            return {"ok": False, "error": f"Некорректные координаты зоны: {exc}"}
 
+        initial_track_dur: float = 0.0
         if self.voicepack is not None:
-            self.voicepack.prepare_for_cleaning(dev, self.transport)
+            vp_res = self.voicepack.prepare_for_cleaning(dev, self.transport)
+            if not vp_res.get("skipped") and vp_res.get("ok"):
+                initial_track_dur = float(vp_res.get("duration_sec") or 0.0)
 
         ok1, err1 = self.transport.send_codes(dev, {"command_trans": payload_b64})
         if not ok1:
@@ -781,6 +819,10 @@ class VacuumController:
         if "part" in dev.mode_options:
             cmd["mode"] = "part"
         ok2, err2 = self.transport.send_codes(dev, cmd)
+        if ok2:
+            self.media.on_cleaning_started(dev.id)
+            if initial_track_dur > 30.0:
+                self._start_dj_loop(dev, initial_track_dur)
         msg = f"🗺️ Локальная уборка зоны ({len(zones)} зон, {clean_times}×): {'OK' if ok2 else err2}"
         self.append_event("info" if ok2 else "error", dev.name, dev.id, msg)
         self._notify_state_change()
@@ -795,9 +837,16 @@ class VacuumController:
         if not room_ids:
             return {"ok": False, "error": "Выбери хотя бы одну комнату на карте"}
 
-        payload_b64 = encode_room_clean_0x14(room_ids, clean_times=clean_times, version="0")
+        try:
+            payload_b64 = encode_room_clean_0x14(room_ids, clean_times=clean_times, version="0")
+        except (ValueError, TypeError) as exc:
+            return {"ok": False, "error": f"Некорректный список комнат: {exc}"}
+
+        initial_track_dur: float = 0.0
         if self.voicepack is not None:
-            self.voicepack.prepare_for_cleaning(dev, self.transport)
+            vp_res = self.voicepack.prepare_for_cleaning(dev, self.transport)
+            if not vp_res.get("skipped") and vp_res.get("ok"):
+                initial_track_dur = float(vp_res.get("duration_sec") or 0.0)
 
         ok1, err1 = self.transport.send_codes(dev, {"command_trans": payload_b64})
         if not ok1:
@@ -807,6 +856,10 @@ class VacuumController:
         if "zone" in dev.mode_options:
             cmd["mode"] = "zone"
         ok2, err2 = self.transport.send_codes(dev, cmd)
+        if ok2:
+            self.media.on_cleaning_started(dev.id)
+            if initial_track_dur > 30.0:
+                self._start_dj_loop(dev, initial_track_dur)
         msg = f"🗺️ Локальная уборка комнат {room_ids} ({clean_times}×): {'OK' if ok2 else err2}"
         self.append_event("info" if ok2 else "error", dev.name, dev.id, msg)
         self._notify_state_change()
@@ -838,8 +891,13 @@ class VacuumController:
         dev = self.devices.get(dev_id)
         if not dev:
             return {"ok": False, "error": "Устройство не найдено"}
+        if "command_trans" not in dev.code_to_dp:
+            return {"ok": False, "error": "Запретные зоны (DP 15) не поддерживаются этой моделью"}
         origin = self._map_origin(dev_id)
-        payload_b64 = encode_virtual_area_0x1a(areas, origin=origin, version="0")
+        try:
+            payload_b64 = encode_virtual_area_0x1a(areas, origin=origin, version="0")
+        except (ValueError, TypeError, IndexError) as exc:
+            return {"ok": False, "error": f"Некорректные запретные зоны: {exc}"}
         ok, err = self.transport.send_codes(dev, {"command_trans": payload_b64})
         msg = f"🚫 Запретные зоны ({len(areas)} шт.) сохранены в роботе локально: {'OK' if ok else err}"
         self.append_event("info" if ok else "error", dev.name, dev.id, msg)
@@ -850,9 +908,14 @@ class VacuumController:
         dev = self.devices.get(dev_id)
         if not dev:
             return {"ok": False, "error": "Устройство не найдено"}
+        if "command_trans" not in dev.code_to_dp:
+            return {"ok": False, "error": "Виртуальные стены (DP 15) не поддерживаются этой моделью"}
         origin = self._map_origin(dev_id)
-        seg_walls = [[(float(pt[0]), float(pt[1])) for pt in w] for w in walls]
-        payload_b64 = encode_virtual_wall_0x12(seg_walls, origin=origin, version="0")
+        try:
+            seg_walls = [[(float(pt[0]), float(pt[1])) for pt in w] for w in walls]
+            payload_b64 = encode_virtual_wall_0x12(seg_walls, origin=origin, version="0")
+        except (ValueError, TypeError, IndexError) as exc:
+            return {"ok": False, "error": f"Некорректные виртуальные стены: {exc}"}
         ok, err = self.transport.send_codes(dev, {"command_trans": payload_b64})
         msg = f"🧱 Виртуальные стены ({len(walls)} шт.) сохранены в роботе локально: {'OK' if ok else err}"
         self.append_event("info" if ok else "error", dev.name, dev.id, msg)

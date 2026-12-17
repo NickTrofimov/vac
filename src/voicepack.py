@@ -491,9 +491,7 @@ class VoicePackManager:
         return dict(self.store.load().get("voicepack", {}))
 
     def update_config(self, updates: Dict[str, Any]) -> Dict[str, Any]:
-        cfg = self.store.load()
-        cfg.setdefault("voicepack", {}).update(updates)
-        self.store.save(cfg)
+        cfg = self.store.update(lambda c: c.setdefault("voicepack", {}).update(updates))
         return dict(cfg["voicepack"])
 
     def status_dict(self) -> Dict[str, Any]:
@@ -612,9 +610,15 @@ class VoicePackManager:
             flash_res = self.flash_pack(device, transport, pack["id"])
             flash_res["duration_sec"] = float(pack.get("duration_sec") or 180.0)
 
-        # Ensure robot's built-in speaker volume is set as configured
-        target_vol = int(vp.get("robot_volume", 100))
-        if "volume_set" in device.code_to_dp and device.state.get("volume_set") != target_vol:
-            transport.send_codes(device, {"volume_set": max(0, min(100, target_vol))})
+        # Ensure robot's built-in speaker volume is set as configured.
+        # Ignore +/-1% drift (e.g. 99 vs 100 from previous DJ flip) so DP 26 doesn't trigger a redundant song start before DP 2!
+        target_vol = max(0, min(100, int(vp.get("robot_volume", 100))))
+        if "volume_set" in device.code_to_dp:
+            cur_vol = device.state.get("volume_set")
+            need_vol = (cur_vol is None) or (target_vol == 0 and cur_vol != 0) or (
+                target_vol > 0 and abs(int(cur_vol) - target_vol) > 1
+            )
+            if need_vol:
+                transport.send_codes(device, {"volume_set": target_vol})
 
         return flash_res

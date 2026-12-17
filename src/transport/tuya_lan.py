@@ -62,7 +62,9 @@ class TuyaLanTransport(VacuumTransport):
             if dev.ip
         }
         self.cache_file.parent.mkdir(parents=True, exist_ok=True)
-        self.cache_file.write_text(json.dumps(data, indent=2), encoding="utf-8")
+        tmp = self.cache_file.with_suffix(".tmp")
+        tmp.write_text(json.dumps(data, indent=2), encoding="utf-8")
+        tmp.replace(self.cache_file)
 
     @staticmethod
     def _make_client(device: VacuumDevice, ip: str, version: float, timeout: float = 2.0) -> tinytuya.Device:

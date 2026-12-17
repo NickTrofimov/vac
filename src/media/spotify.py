@@ -88,7 +88,9 @@ class SpotifyClient:
 
     def _save_tokens(self) -> None:
         self.tokens_file.parent.mkdir(parents=True, exist_ok=True)
-        self.tokens_file.write_text(json.dumps(self._tokens, indent=2), encoding="utf-8")
+        tmp = self.tokens_file.with_suffix(".tmp")
+        tmp.write_text(json.dumps(self._tokens, indent=2), encoding="utf-8")
+        tmp.replace(self.tokens_file)
 
     def _basic_auth_header(self) -> Dict[str, str]:
         raw = f"{self.client_id}:{self.client_secret}".encode("utf-8")

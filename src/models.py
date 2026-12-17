@@ -286,6 +286,10 @@ class VacuumDevice:
 # ---------- API Request Models (Python 3.9 compatible) ----------
 
 
+class PinLoginRequest(BaseModel):
+    pin: str = ""
+
+
 class ActionRequest(BaseModel):
     action: str
     value: Any = None
@@ -293,7 +297,7 @@ class ActionRequest(BaseModel):
 
 class ScheduleCreateRequest(BaseModel):
     device_id: str
-    time: str = Field(..., pattern=r"^\d{2}:\d{2}$")
+    time: str = Field(..., pattern=r"^([01]\d|2[0-3]):[0-5]\d$")
     days: List[str] = Field(default_factory=lambda: ["mon", "tue", "wed", "thu", "fri", "sat", "sun"])
     suction: Optional[str] = ""
     label: str = ""

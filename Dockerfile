@@ -16,6 +16,7 @@ COPY src ./src
 COPY web ./web
 COPY voice_packs ./voice_packs
 COPY fetch_keys.py ./fetch_keys.py
+COPY build_voice_packs.py ./build_voice_packs.py
 
 ENV HOST=0.0.0.0
 ENV PORT=8799

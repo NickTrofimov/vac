@@ -262,11 +262,18 @@ def _parse_room_metadata(room_bytes: bytes, seen_rooms: Dict[int, int]) -> List[
 def _encode_coord_16(val: float, origin_val: float, invert: bool = False, map_scale: int = 1) -> bytes:
     """Convert map-grid coordinate to Tuya signed-mod-65535 16-bit big-endian (matches getHexXYFromXY)."""
     scale = 10 ** map_scale
-    scaled_val = int(round(val, map_scale) * scale)
-    scaled_orig = int(round(origin_val, map_scale) * scale)
+    scaled_val = int(round(float(val) * scale))
+    scaled_orig = int(round(float(origin_val) * scale))
     diff = (scaled_orig - scaled_val) if invert else (scaled_val - scaled_orig)
     enc = (65535 + diff) % 65535
     return struct.pack(">H", enc)
+
+
+def _decode_coord_16(raw_u16: int, origin_val: float = 0.0, invert: bool = False, map_scale: int = 1) -> float:
+    """Inverse of _encode_coord_16 (matches @ray-js/robot-protocol transformXY + dealPL)."""
+    signed = (raw_u16 - 65535) if raw_u16 > 32767 else raw_u16
+    delta = signed / (10 ** map_scale)
+    return round((origin_val - delta) if invert else (origin_val + delta), map_scale)
 
 
 def _encode_standard_frame(cmd_byte: int, payload: bytes, version: str = "0") -> str:
@@ -291,8 +298,12 @@ def encode_zone_clean_0x28(
 ) -> str:
     """Encode rectangular zone cleaning command (0x28) for local LAN DP 15."""
     ox, oy = origin
+    if not zones:
+        raise ValueError("zones must not be empty")
     buf = bytearray([max(1, min(3, int(clean_times))), len(zones)])
     for poly in zones:
+        if len(poly) < 3:
+            raise ValueError("Each zone polygon must have at least 3 vertices")
         buf.append(len(poly))
         for x, y in poly:
             buf.extend(_encode_coord_16(x, ox, invert=False, map_scale=map_scale))
@@ -306,6 +317,8 @@ def encode_room_clean_0x14(
     version: str = "0",
 ) -> str:
     """Encode selected room cleaning command (0x14) for local LAN DP 15."""
+    if not room_ids:
+        raise ValueError("room_ids must not be empty")
     clean_ids = [int(r) & 0xFF for r in room_ids]
     buf = bytearray([max(1, min(3, int(clean_times))), len(clean_ids)])
     buf.extend(clean_ids)
@@ -337,6 +350,8 @@ def encode_virtual_wall_0x12(
     ox, oy = origin
     buf = bytearray([len(walls)])
     for seg in walls:
+        if len(seg) < 2:
+            raise ValueError("Each virtual wall must have 2 endpoints")
         for x, y in seg[:2]:
             buf.extend(_encode_coord_16(x, ox, invert=False, map_scale=map_scale))
             buf.extend(_encode_coord_16(y, oy, invert=True, map_scale=map_scale))
@@ -355,9 +370,14 @@ def encode_virtual_area_0x1a(
     for area in areas:
         mode = int(area.get("mode", 0)) & 0xFF  # 0 = all forbidden, 1 = sweep forbidden, 2 = mop forbidden
         pts = area.get("points") or []
+        if len(pts) < 3:
+            raise ValueError("Each virtual area must have at least 3 vertices")
         buf.append(mode)
         buf.append(len(pts))
-        for x, y in pts:
+        for pt in pts:
+            if len(pt) < 2:
+                raise ValueError("Each vertex must have (x, y)")
+            x, y = float(pt[0]), float(pt[1])
             buf.extend(_encode_coord_16(x, ox, invert=False, map_scale=map_scale))
             buf.extend(_encode_coord_16(y, oy, invert=True, map_scale=map_scale))
     return _encode_standard_frame(0x1A, bytes(buf), version=version)

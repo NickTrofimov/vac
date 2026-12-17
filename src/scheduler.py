@@ -91,7 +91,6 @@ class CleaningScheduler:
         label: str = "",
     ) -> Dict[str, Any]:
         clean_days = [d for d in days if d in VALID_DAYS] or ["mon", "tue", "wed", "thu", "fri", "sat", "sun"]
-        cfg = self.config_store.load()
         sched = {
             "id": uuid.uuid4().hex[:8],
             "device_id": device_id,
@@ -101,27 +100,34 @@ class CleaningScheduler:
             "label": label.strip(),
             "enabled": True,
         }
-        cfg.setdefault("schedules", []).append(sched)
-        self.config_store.save(cfg)
+        self.config_store.update(lambda c: c.setdefault("schedules", []).append(sched))
         self.reload_jobs()
         return sched
 
     def toggle_schedule(self, schedule_id: str, enabled: bool) -> bool:
-        cfg = self.config_store.load()
-        for s in cfg.get("schedules", []):
-            if s["id"] == schedule_id:
-                s["enabled"] = bool(enabled)
-                self.config_store.save(cfg)
-                self.reload_jobs()
-                return True
-        return False
+        found = {"ok": False}
+
+        def _mut(cfg: Dict[str, Any]) -> None:
+            for s in cfg.get("schedules", []):
+                if s["id"] == schedule_id:
+                    s["enabled"] = bool(enabled)
+                    found["ok"] = True
+                    return
+
+        self.config_store.update(_mut)
+        if found["ok"]:
+            self.reload_jobs()
+        return found["ok"]
 
     def delete_schedule(self, schedule_id: str) -> bool:
-        cfg = self.config_store.load()
-        before = len(cfg.get("schedules", []))
-        cfg["schedules"] = [s for s in cfg.get("schedules", []) if s["id"] != schedule_id]
-        if len(cfg["schedules"]) != before:
-            self.config_store.save(cfg)
+        removed = {"ok": False}
+
+        def _mut(cfg: Dict[str, Any]) -> None:
+            before = len(cfg.get("schedules", []))
+            cfg["schedules"] = [s for s in cfg.get("schedules", []) if s["id"] != schedule_id]
+            removed["ok"] = len(cfg["schedules"]) != before
+
+        self.config_store.update(_mut)
+        if removed["ok"]:
             self.reload_jobs()
-            return True
-        return False
+        return removed["ok"]
