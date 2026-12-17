@@ -300,13 +300,9 @@ def create_app(
             dev.id,
             f"Заливка трека «{res.get('pack_name', pack_id)}»: {'OK' if res.get('ok') else res.get('error')}",
         )
-        if res.get("ok"):
-            vp_cfg = voicepack.get_config()
-            if "volume_set" in dev.code_to_dp:
-                tr.send_codes(dev, {"volume_set": int(vp_cfg.get("robot_volume", 100))})
-            if req.start_after:
-                start_res = controller.start_cleaning_reliable(dev, source="voicepack_flash")
-                res["start_result"] = start_res
+        if res.get("ok") and req.start_after:
+            start_res = controller.start_cleaning_reliable(dev, source="voicepack_flash")
+            res["start_result"] = start_res
         push_state()
         return res
 
