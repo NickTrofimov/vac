@@ -246,12 +246,18 @@ class VacuumController:
             return {"ok": ok, "error": err, "device": dev.to_dict()}
 
         if action == "seek":
-            if self.voicepack is not None and "volume_set" in dev.code_to_dp:
-                target_vol = int(self.voicepack.get_config().get("robot_volume", 100))
-                if dev.state.get("volume_set") == 0 and target_vol > 0:
-                    self.transport.send_codes(dev, {"volume_set": target_vol})
             ok, err = self.transport.send_codes(dev, {"seek": True})
             self.append_event("info" if ok else "error", dev.name, dev.id, f"Поиск ({source}): {'OK' if ok else err}")
+            self._notify_state_change()
+            return {"ok": ok, "error": err, "device": dev.to_dict()}
+
+        if action == "silence":
+            self._stop_dj_loop(dev.id)
+            if "seek" in dev.code_to_dp:
+                ok, err = self.transport.send_codes(dev, {"seek": True})
+            else:
+                ok, err = False, "Команда прерывания звука (seek) не поддерживается"
+            self.append_event("info" if ok else "error", dev.name, dev.id, f"🔇 Стоп музыка ({source}): {'OK' if ok else err}")
             self._notify_state_change()
             return {"ok": ok, "error": err, "device": dev.to_dict()}
 
@@ -659,28 +665,27 @@ class VacuumController:
             if ev:
                 ev.set()
 
-    def _silence_robot_music(self, dev: VacuumDevice, delay_sec: float = 1.5) -> None:
-        """Guarantee long music tracks shut off cleanly when robot docks or pauses.
+    def _silence_robot_music(self, dev: VacuumDevice, delay_sec: float = 1.2) -> None:
+        """Interrupt any still-playing long music track on dock/pause using a short 0.5s R2-D2 seek chirp.
 
-        Waits briefly so the short ~0.6s R2-D2 charging/dock/pause chirp can finish,
-        then sets volume_set=0 to cut off any still-playing track. Volume is restored
-        automatically before the next clean or seek command.
+        Note: NEVER use volume_set=0 here because DP 26 triggers volume.wav (which is linked to music in DJ mode)!
+        Sending DP 11 (seek -> short 0.5s find_me.wav) immediately interrupts the single-channel audio player.
         """
-        if self.voicepack is None or "volume_set" not in dev.code_to_dp:
+        if self.voicepack is None or "seek" not in dev.code_to_dp:
             return
         if not self.voicepack.get_config().get("enabled", True):
             return
 
-        def _do_mute() -> None:
+        def _do_interrupt() -> None:
             if delay_sec > 0 and self._stop_ev.wait(delay_sec):
                 return
             if not dev.is_cleaning:
-                self.transport.send_codes(dev, {"volume_set": 0})
+                self.transport.send_codes(dev, {"seek": True})
 
         if delay_sec <= 0:
-            _do_mute()
+            _do_interrupt()
         else:
-            threading.Thread(target=_do_mute, name=f"mute-{dev.id[:8]}", daemon=True).start()
+            threading.Thread(target=_do_interrupt, name=f"mute-{dev.id[:8]}", daemon=True).start()
 
     def _start_dj_loop(self, dev: VacuumDevice, initial_duration_sec: float) -> None:
         if self.voicepack is None or "voice_data" not in dev.code_to_dp or "volume_set" not in dev.code_to_dp:

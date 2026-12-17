@@ -564,7 +564,7 @@
               <button class="btn-sec" ${!d.online?"disabled":""} onclick="act('${d.id}','pause')">⏸ Пауза</button>
               <button class="btn-sec" ${!d.online?"disabled":""} onclick="act('${d.id}','dock')">⌂ На базу</button>
               <button class="btn-sec" ${!d.online?"disabled":""} onclick="act('${d.id}','seek')">♪ Найти</button>
-              ${cap.has_dust_collection ? `<button class="btn-sec" ${!d.online?"disabled":""} onclick="act('${d.id}','empty_dust')">💨 Пыль в базу</button>` : `<button class="btn-sec" onclick="act('${d.id}','refresh')">⟳ Обновить</button>`}
+              ${cap.has_seek && cap.has_voice_data ? `<button class="btn-danger" ${!d.online?"disabled":""} onclick="act('${d.id}','silence')">🔇 Стоп музыка</button>` : (cap.has_dust_collection ? `<button class="btn-sec" ${!d.online?"disabled":""} onclick="act('${d.id}','empty_dust')">💨 Пыль в базу</button>` : `<button class="btn-sec" onclick="act('${d.id}','refresh')">⟳ Обновить</button>`)}
               ${cap.has_direction_control ? `<button class="btn-warn span-2" ${!d.online?"disabled":""} onclick="act('${d.id}','unjam')">↩ Вытащить (отъехать назад + разворот)</button>` : ""}
               ${cap.has_reset_map ? `<button class="btn-sec span-2" ${!d.online?"disabled":""} onclick="confirmResetMap('${d.id}','${d.name}')">🗺️ Сбросить старую карту (после переноса базы)</button>` : ""}
             </div>

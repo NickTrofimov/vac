@@ -176,16 +176,17 @@ def test_voicepack_rotation_and_controller_integration(tmp_settings: Settings, c
     assert r4["ok"] is True
     assert len(tr.flashed) == 3  # no extra flash!
 
-    # Transitioning from cleaning -> charging must mute residual music cleanly
+    # Transitioning from cleaning -> charging must interrupt residual music via short R2-D2 seek chirp (NOT volume_set!)
     tmp_settings.poll_interval_active_sec = 0
     tr.dps_state["dev_d60s"]["5"] = "charging"
     ctrl.step_watchdog_once()
-    assert ("dev_d60s", {"volume_set": 0}) in tr.sent_commands
+    assert ("dev_d60s", {"seek": True}) in tr.sent_commands
 
-    # Seek while muted restores robot_volume first
-    d60.state["volume_set"] = 0
-    ctrl.perform_action("dev_d60s", "seek")
-    assert ("dev_d60s", {"volume_set": 100}) in tr.sent_commands
+    # Manual silence button interrupts playing music immediately
+    tr.sent_commands.clear()
+    s_res = ctrl.perform_action("dev_d60s", "silence")
+    assert s_res["ok"] is True
+    assert ("dev_d60s", {"seek": True}) in tr.sent_commands
 
 
 def test_voicepack_api_endpoints_and_public_base_url(tmp_settings: Settings):
