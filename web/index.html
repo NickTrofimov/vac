@@ -56,7 +56,7 @@
     .ws-dot.ok { background: var(--green); }
 
     nav.tabs {
-      display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 18px;
+      display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-bottom: 18px;
     }
     .tab {
       background: var(--surface); color: var(--muted); border: 1px solid var(--border);
@@ -482,11 +482,12 @@
     }
 
     function openTab(name) {
-      ["control","schedule","media"].forEach(n => {
+      ["control","map","schedule","media"].forEach(n => {
         document.getElementById("p-" + n).classList.toggle("active", n === name);
         document.getElementById("tb-" + n).classList.toggle("active", n === name);
       });
       history.replaceState(null, "", "#" + name);
+      if (name === "map") loadMapForSelected();
     }
 
     function renderDays() {
@@ -577,8 +578,9 @@
         sel.innerHTML = sorted.map(d => `<option value="${d.id}">${d.name}</option>`).join("");
       }
       const mSel = document.getElementById("mapDev");
-      if (mSel && mSel.options.length === 0) {
+      if (mSel && mSel.options.length === 0 && sorted.length > 0) {
         mSel.innerHTML = sorted.map(d => `<option value="${d.id}">${d.name}</option>`).join("");
+        if (!currentMap) loadMapForSelected();
       }
     }
 
@@ -1151,8 +1153,8 @@
       const rect = cv.getBoundingClientRect();
       const cx = (ev.clientX - rect.left) * (cv.width / rect.width);
       const cy = (ev.clientY - rect.top) * (cv.height / rect.height);
-      const gx = (cx - mapTransform.offX) / mapTransform.scale;
-      const gy = (cy - mapTransform.offY) / mapTransform.scale;
+      const gx = mapTransform.minX + (cx - mapTransform.offX) / mapTransform.scale;
+      const gy = mapTransform.minY + (cy - mapTransform.offY) / mapTransform.scale;
       return { x: gx, y: gy };
     }
 
@@ -1172,55 +1174,98 @@
       }
 
       const w = currentMap.width, h = currentMap.height;
-      const pad = 20;
-      const scale = Math.min((cv.width - pad * 2) / w, (cv.height - pad * 2) / h);
-      const offX = (cv.width - w * scale) / 2;
-      const offY = (cv.height - h * scale) / 2;
-      mapTransform = { scale, offX, offY };
+      // Auto-crop to apartment bounding box so floorplan fills the canvas cleanly!
+      let minX = w, minY = h, maxX = 0, maxY = 0;
+      for (let y = 0; y < h; y++) {
+        for (let x = 0; x < w; x++) {
+          if (mapGridBytes[y * w + x] !== 0) {
+            if (x < minX) minX = x;
+            if (x > maxX) maxX = x;
+            if (y < minY) minY = y;
+            if (y > maxY) maxY = y;
+          }
+        }
+      }
+      if (maxX <= minX || maxY <= minY) { minX = 0; minY = 0; maxX = w - 1; maxY = h - 1; }
+      const margin = 4;
+      minX = Math.max(0, minX - margin);
+      minY = Math.max(0, minY - margin);
+      maxX = Math.min(w - 1, maxX + margin);
+      maxY = Math.min(h - 1, maxY + margin);
+      const bw = maxX - minX + 1;
+      const bh = maxY - minY + 1;
+
+      const pad = 18;
+      const scale = Math.min((cv.width - pad * 2) / bw, (cv.height - pad * 2) / bh);
+      const offX = (cv.width - bw * scale) / 2;
+      const offY = (cv.height - bh * scale) / 2;
+      mapTransform = { scale, offX, offY, minX, minY };
 
       const roomColors = {};
       for (const r of (currentMap.rooms || [])) roomColors[r.id] = r.color;
 
       const off = document.createElement("canvas");
-      off.width = w; off.height = h;
+      off.width = bw; off.height = bh;
       const octx = off.getContext("2d");
-      const img = octx.createImageData(w, h);
+      const img = octx.createImageData(bw, bh);
       const d = img.data;
 
       function hexRgb(hex, dim) {
         const v = parseInt(hex.slice(1), 16);
-        const f = dim ? 0.55 : 0.92;
+        const f = dim ? 0.45 : 0.92;
         return [((v >> 16) & 255) * f, ((v >> 8) & 255) * f, (v & 255) * f];
       }
 
-      for (let i = 0; i < w * h; i++) {
-        const cell = mapGridBytes[i];
-        const p = i * 4;
-        if (cell === 0) { d[p+3] = 0; continue; }
-        if (cell === 1) { d[p]=226; d[p+1]=232; d[p+2]=240; d[p+3]=255; continue; }
-        if (cell === 2) { d[p]=245; d[p+1]=158; d[p+2]=11; d[p+3]=200; continue; }
-        const rid = cell - 10;
-        const col = roomColors[rid] || "#3b82f6";
-        const [r, g, b] = hexRgb(col, selectedRooms.size > 0 && !selectedRooms.has(rid));
-        d[p]=r; d[p+1]=g; d[p+2]=b; d[p+3]=235;
+      const roomSum = {};
+      for (let y = minY; y <= maxY; y++) {
+        for (let x = minX; x <= maxX; x++) {
+          const cell = mapGridBytes[y * w + x];
+          const p = ((y - minY) * bw + (x - minX)) * 4;
+          if (cell === 0) { d[p+3] = 0; continue; }
+          if (cell === 1) { d[p]=226; d[p+1]=232; d[p+2]=240; d[p+3]=255; continue; }
+          if (cell === 2) { d[p]=245; d[p+1]=158; d[p+2]=11; d[p+3]=200; continue; }
+          const rid = cell - 10;
+          if (!roomSum[rid]) roomSum[rid] = { sx: 0, sy: 0, n: 0 };
+          roomSum[rid].sx += x; roomSum[rid].sy += y; roomSum[rid].n += 1;
+          const col = roomColors[rid] || "#3b82f6";
+          const [r, g, b] = hexRgb(col, selectedRooms.size > 0 && !selectedRooms.has(rid));
+          d[p]=r; d[p+1]=g; d[p+2]=b; d[p+3]=235;
+        }
       }
       octx.putImageData(img, 0, 0);
       ctx.imageSmoothingEnabled = false;
-      ctx.drawImage(off, offX, offY, w * scale, h * scale);
+      ctx.drawImage(off, offX, offY, bw * scale, bh * scale);
+
+      const toScreen = (gx, gy) => [offX + (gx - minX) * scale, offY + (gy - minY) * scale];
+
+      // Room labels at centroids
+      ctx.font = "bold 13px -apple-system, sans-serif";
+      ctx.textAlign = "center";
+      for (const r of (currentMap.rooms || [])) {
+        const st = roomSum[r.id];
+        if (!st || st.n < 30) continue;
+        const [lx, ly] = toScreen(st.sx / st.n, st.sy / st.n);
+        ctx.fillStyle = "rgba(9,13,20,0.72)";
+        const tw = ctx.measureText(r.name).width + 14;
+        ctx.fillRect(lx - tw/2, ly - 10, tw, 20);
+        ctx.fillStyle = "#fff";
+        ctx.fillText(r.name, lx, ly + 4);
+      }
 
       if (currentMap.charge) {
-        const dx = offX + currentMap.charge.grid_x * scale;
-        const dy = offY + currentMap.charge.grid_y * scale;
+        const [dx, dy] = toScreen(currentMap.charge.grid_x, currentMap.charge.grid_y);
         ctx.fillStyle = "#22c55e";
-        ctx.beginPath(); ctx.arc(dx, dy, 7, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.arc(dx, dy, 8, 0, Math.PI * 2); ctx.fill();
         ctx.strokeStyle = "#fff"; ctx.lineWidth = 2; ctx.stroke();
+        ctx.fillStyle = "#fff"; ctx.font = "bold 11px -apple-system, sans-serif";
+        ctx.fillText("⚡ База", dx, dy - 12);
       }
 
       const drawPoly = (pts, stroke, fill) => {
         if (!pts || pts.length < 2) return;
         ctx.beginPath();
         pts.forEach((pt, idx) => {
-          const sx = offX + pt[0] * scale, sy = offY + pt[1] * scale;
+          const [sx, sy] = toScreen(pt[0], pt[1]);
           if (idx === 0) ctx.moveTo(sx, sy); else ctx.lineTo(sx, sy);
         });
         ctx.closePath();
@@ -1238,7 +1283,7 @@
         drawPoly(rectPts, mapMode === "nogo" ? "#ef4444" : "#38bdf8", "rgba(255,255,255,0.12)");
       }
       if (spotTarget) {
-        const sx = offX + spotTarget.x * scale, sy = offY + spotTarget.y * scale;
+        const [sx, sy] = toScreen(spotTarget.x, spotTarget.y);
         ctx.fillStyle = "#f59e0b";
         ctx.beginPath(); ctx.arc(sx, sy, 8, 0, Math.PI * 2); ctx.fill();
         ctx.strokeStyle = "#fff"; ctx.lineWidth = 2; ctx.stroke();
