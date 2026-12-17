@@ -176,6 +176,17 @@ def test_voicepack_rotation_and_controller_integration(tmp_settings: Settings, c
     assert r4["ok"] is True
     assert len(tr.flashed) == 3  # no extra flash!
 
+    # Transitioning from cleaning -> charging must mute residual music cleanly
+    tmp_settings.poll_interval_active_sec = 0
+    tr.dps_state["dev_d60s"]["5"] = "charging"
+    ctrl.step_watchdog_once()
+    assert ("dev_d60s", {"volume_set": 0}) in tr.sent_commands
+
+    # Seek while muted restores robot_volume first
+    d60.state["volume_set"] = 0
+    ctrl.perform_action("dev_d60s", "seek")
+    assert ("dev_d60s", {"volume_set": 100}) in tr.sent_commands
+
 
 def test_voicepack_api_endpoints_and_public_base_url(tmp_settings: Settings):
     tmp_settings.voice_packs_dir = tmp_settings.data_dir / "voice_packs"

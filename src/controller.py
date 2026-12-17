@@ -208,6 +208,7 @@ class VacuumController:
             self.append_event("info" if ok else "error", dev.name, dev.id, f"Пауза ({source}): {'OK' if ok else err}")
             if ok:
                 self._stop_dj_loop(dev.id)
+                self._silence_robot_music(dev, delay_sec=1.2)
                 self.media.on_cleaning_stopped(dev.id, play_finish_r2d2=False)
                 self._prev_status[dev.id] = dev.status_code
             self._notify_state_change()
@@ -221,6 +222,7 @@ class VacuumController:
             self.append_event("info" if ok else "error", dev.name, dev.id, f"Стоп ({source}): {'OK' if ok else err}")
             if ok:
                 self._stop_dj_loop(dev.id)
+                self._silence_robot_music(dev, delay_sec=1.2)
                 self.media.on_cleaning_stopped(dev.id, play_finish_r2d2=True)
                 self._prev_status[dev.id] = dev.status_code
             self._notify_state_change()
@@ -237,12 +239,17 @@ class VacuumController:
             self.append_event("info" if ok else "error", dev.name, dev.id, f"Возврат на базу ({source}): {'OK' if ok else err}")
             if ok:
                 self._stop_dj_loop(dev.id)
+                self._silence_robot_music(dev, delay_sec=1.2)
                 self.media.on_cleaning_stopped(dev.id, play_finish_r2d2=True)
                 self._prev_status[dev.id] = dev.status_code
             self._notify_state_change()
             return {"ok": ok, "error": err, "device": dev.to_dict()}
 
         if action == "seek":
+            if self.voicepack is not None and "volume_set" in dev.code_to_dp:
+                target_vol = int(self.voicepack.get_config().get("robot_volume", 100))
+                if dev.state.get("volume_set") == 0 and target_vol > 0:
+                    self.transport.send_codes(dev, {"volume_set": target_vol})
             ok, err = self.transport.send_codes(dev, {"seek": True})
             self.append_event("info" if ok else "error", dev.name, dev.id, f"Поиск ({source}): {'OK' if ok else err}")
             self._notify_state_change()
@@ -552,9 +559,13 @@ class VacuumController:
                 if is_cleaning and not was_cleaning:
                     self.media.on_cleaning_started(dev.id)
                 elif was_cleaning and not is_cleaning:
-                    # Finished or returning to dock -> play R2-D2 finish & stop continuous DJ
+                    # Finished or returning to dock -> play R2-D2 finish, stop DJ & silence any residual track
                     self._stop_dj_loop(dev.id)
+                    self._silence_robot_music(dev, delay_sec=1.5 if self.settings.poll_interval_active_sec > 0 else 0.0)
                     self.media.on_cleaning_stopped(dev.id, play_finish_r2d2=True)
+                elif cur_st in ("charging", "charge_done") and prev_st == "goto_charge":
+                    self._stop_dj_loop(dev.id)
+                    self._silence_robot_music(dev, delay_sec=1.5 if self.settings.poll_interval_active_sec > 0 else 0.0)
                 if cur_st in ("charging", "charge_done", "standby"):
                     self._unjam_attempts[dev.id] = 0
                 self._prev_status[dev.id] = cur_st
@@ -647,6 +658,29 @@ class VacuumController:
             ev = self._dj_stops.pop(dev_id, None)
             if ev:
                 ev.set()
+
+    def _silence_robot_music(self, dev: VacuumDevice, delay_sec: float = 1.5) -> None:
+        """Guarantee long music tracks shut off cleanly when robot docks or pauses.
+
+        Waits briefly so the short ~0.6s R2-D2 charging/dock/pause chirp can finish,
+        then sets volume_set=0 to cut off any still-playing track. Volume is restored
+        automatically before the next clean or seek command.
+        """
+        if self.voicepack is None or "volume_set" not in dev.code_to_dp:
+            return
+        if not self.voicepack.get_config().get("enabled", True):
+            return
+
+        def _do_mute() -> None:
+            if delay_sec > 0 and self._stop_ev.wait(delay_sec):
+                return
+            if not dev.is_cleaning:
+                self.transport.send_codes(dev, {"volume_set": 0})
+
+        if delay_sec <= 0:
+            _do_mute()
+        else:
+            threading.Thread(target=_do_mute, name=f"mute-{dev.id[:8]}", daemon=True).start()
 
     def _start_dj_loop(self, dev: VacuumDevice, initial_duration_sec: float) -> None:
         if self.voicepack is None or "voice_data" not in dev.code_to_dp or "volume_set" not in dev.code_to_dp:
