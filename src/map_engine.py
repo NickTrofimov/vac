@@ -216,16 +216,15 @@ def decode_tuya_map(raw: bytes) -> Dict[str, Any]:
 
 
 def _parse_room_metadata(room_bytes: bytes, seen_rooms: Dict[int, int]) -> List[Dict[str, Any]]:
-    """Parse trailing Tuya room metadata block (if present) and merge with observed room IDs."""
+    """Parse trailing Tuya room metadata block (46B compact or 47B+vertices) and merge with observed room IDs."""
     parsed: Dict[int, Dict[str, Any]] = {}
     if len(room_bytes) >= 2:
-        # Format: [2B header/flags or region_count] then per-room blocks (26B props + 20B name + 1B v_cnt + v_cnt*4B)
-        # Try scanning standard 2-byte count header
         try:
             count = room_bytes[1]
             off = 2
+            compact_46 = count > 0 and (len(room_bytes) == 2 + count * 46)
             for _ in range(min(count, 32)):
-                if off + 47 > len(room_bytes):
+                if off + 46 > len(room_bytes):
                     break
                 rid = struct.unpack(">H", room_bytes[off : off + 2])[0]
                 name_len = room_bytes[off + 26]
@@ -233,23 +232,28 @@ def _parse_room_metadata(room_bytes: bytes, seen_rooms: Dict[int, int]) -> List[
                 if 0 < name_len <= 19:
                     raw_name = room_bytes[off + 27 : off + 27 + name_len]
                     name = raw_name.decode("utf-8", errors="ignore").strip("\x00 ")
-                v_cnt = room_bytes[off + 46]
                 parsed[rid] = {"id": rid, "name": name or f"Комната {rid}"}
-                off += 47 + v_cnt * 4
+                if compact_46:
+                    off += 46
+                else:
+                    v_cnt = room_bytes[off + 46] if (off + 46) < len(room_bytes) else 0
+                    off += 47 + v_cnt * 4
         except Exception:
             pass
 
     all_ids = sorted(set(seen_rooms.keys()) | set(parsed.keys()))
     out: List[Dict[str, Any]] = []
     for i, rid in enumerate(all_ids):
-        if seen_rooms.get(rid, 0) < 10 and rid not in parsed:
+        px = seen_rooms.get(rid, 0)
+        # Skip tiny unlabeled border artifacts when named rooms exist
+        if rid not in parsed and ((parsed and px < 120) or px < 10):
             continue
         info = parsed.get(rid, {})
         out.append(
             {
                 "id": rid,
                 "name": info.get("name") or f"Комната {rid + 1}",
-                "pixels": seen_rooms.get(rid, 0),
+                "pixels": px,
                 "color": ROOM_COLORS[i % len(ROOM_COLORS)],
             }
         )
@@ -414,31 +418,45 @@ class MapManager:
             import tinytuya
 
             cloud = tinytuya.Cloud(apiRegion=self.region, apiKey=self.client_id, apiSecret=self.secret)
-            # Try standard Tuya Laser Sweeper map endpoints in priority order
-            endpoints = [
-                f"/v1.0/users/sweepers/file/{dev_id}/realtime-map",
-                f"/v1.0/users/sweepers/file/{dev_id}/latest-map",
-                f"/v1.0/iot-03/devices/{dev_id}/sweepers/file/realtime-map",
-            ]
             map_url: Optional[str] = None
             last_resp: Any = None
-            for ep in endpoints:
-                res = cloud.cloudrequest(ep, action="GET")
-                last_resp = res
-                if isinstance(res, dict) and res.get("success"):
-                    result = res.get("result")
-                    if isinstance(result, list):
-                        for item in result:
-                            if isinstance(item, dict) and item.get("map_url"):
-                                map_url = item["map_url"]
+
+            # 1) Try live realtime-map first (populated while robot is actively cleaning)
+            rt = cloud.cloudrequest(f"/v1.0/users/sweepers/file/{dev_id}/realtime-map", action="GET")
+            last_resp = rt
+            if isinstance(rt, dict) and rt.get("success"):
+                res_list = rt.get("result")
+                if isinstance(res_list, list):
+                    for item in res_list:
+                        if isinstance(item, dict) and (item.get("map_url") or item.get("url")):
+                            if item.get("map_type", 0) == 0:
+                                map_url = item.get("map_url") or item.get("url")
                                 break
-                            if isinstance(item, dict) and item.get("map_type") == 0 and item.get("url"):
-                                map_url = item["url"]
+                elif isinstance(res_list, dict):
+                    map_url = res_list.get("map_url") or res_list.get("app_map") or res_list.get("url")
+
+            # 2) Fall back to latest saved map via Sweeping Robot Open Service (/list -> /download)
+            if not map_url:
+                for ftype in ("pic", "collect_recode"):
+                    lst = cloud.cloudrequest(
+                        f"/v1.0/users/sweepers/file/{dev_id}/list?file_type={ftype}&page_no=1&page_size=5",
+                        action="GET",
+                    )
+                    last_resp = lst
+                    datas = ((lst or {}).get("result") or {}).get("datas") if isinstance(lst, dict) else None
+                    if isinstance(datas, list) and datas:
+                        file_id = datas[0].get("id")
+                        if file_id:
+                            dl = cloud.cloudrequest(
+                                f"/v1.0/users/sweepers/file/{dev_id}/download?id={file_id}",
+                                action="GET",
+                            )
+                            last_resp = dl
+                            dl_res = (dl or {}).get("result") if isinstance(dl, dict) else None
+                            if isinstance(dl_res, dict):
+                                map_url = dl_res.get("app_map") or dl_res.get("robot_map") or dl_res.get("map_url")
+                            if map_url:
                                 break
-                    elif isinstance(result, dict):
-                        map_url = result.get("map_url") or result.get("url")
-                    if map_url:
-                        break
 
             if not map_url:
                 return False, None, f"Tuya Cloud не вернул map_url (проверь, что включён Sweeping Robot API): {last_resp}"
