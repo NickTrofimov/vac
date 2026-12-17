@@ -222,22 +222,18 @@ def _parse_room_metadata(room_bytes: bytes, seen_rooms: Dict[int, int]) -> List[
         try:
             count = room_bytes[1]
             off = 2
-            compact_46 = count > 0 and (len(room_bytes) == 2 + count * 46)
             for _ in range(min(count, 32)):
-                if off + 46 > len(room_bytes):
+                if off + 28 > len(room_bytes):
                     break
                 rid = struct.unpack(">H", room_bytes[off : off + 2])[0]
                 name_len = room_bytes[off + 26]
                 name = ""
-                if 0 < name_len <= 19:
+                if 0 < name_len <= 19 and off + 27 + name_len <= len(room_bytes):
                     raw_name = room_bytes[off + 27 : off + 27 + name_len]
                     name = raw_name.decode("utf-8", errors="ignore").strip("\x00 ")
                 parsed[rid] = {"id": rid, "name": name or f"Комната {rid}"}
-                if compact_46:
-                    off += 46
-                else:
-                    v_cnt = room_bytes[off + 46] if (off + 46) < len(room_bytes) else 0
-                    off += 47 + v_cnt * 4
+                v_cnt = room_bytes[off + 46] if (off + 46) < len(room_bytes) else 0
+                off += 47 + v_cnt * 4
         except Exception:
             pass
 
