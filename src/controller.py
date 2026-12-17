@@ -222,7 +222,7 @@ class VacuumController:
             self.append_event("info" if ok else "error", dev.name, dev.id, f"Стоп ({source}): {'OK' if ok else err}")
             if ok:
                 self._stop_dj_loop(dev.id)
-                self._silence_robot_music(dev, delay_sec=1.2)
+                # Let the robot's built-in goto_charge.wav play its smooth 7s fade-out -> soft dock R2-D2!
                 self.media.on_cleaning_stopped(dev.id, play_finish_r2d2=True)
                 self._prev_status[dev.id] = dev.status_code
             self._notify_state_change()
@@ -239,7 +239,7 @@ class VacuumController:
             self.append_event("info" if ok else "error", dev.name, dev.id, f"Возврат на базу ({source}): {'OK' if ok else err}")
             if ok:
                 self._stop_dj_loop(dev.id)
-                self._silence_robot_music(dev, delay_sec=1.2)
+                # Let the robot's built-in goto_charge.wav play its smooth 7s fade-out -> soft dock R2-D2!
                 self.media.on_cleaning_stopped(dev.id, play_finish_r2d2=True)
                 self._prev_status[dev.id] = dev.status_code
             self._notify_state_change()
@@ -565,13 +565,14 @@ class VacuumController:
                 if is_cleaning and not was_cleaning:
                     self.media.on_cleaning_started(dev.id)
                 elif was_cleaning and not is_cleaning:
-                    # Finished or returning to dock -> play R2-D2 finish, stop DJ & silence any residual track
+                    # Finished or returning to dock -> stop DJ immediately.
+                    # During goto_charge, let goto_charge.wav smoothly fade out music; only force-interrupt on pause/standby.
                     self._stop_dj_loop(dev.id)
-                    self._silence_robot_music(dev, delay_sec=1.5 if self.settings.poll_interval_active_sec > 0 else 0.0)
+                    if cur_st != "goto_charge":
+                        self._silence_robot_music(dev, delay_sec=1.2 if self.settings.poll_interval_active_sec > 0 else 0.0)
                     self.media.on_cleaning_stopped(dev.id, play_finish_r2d2=True)
                 elif cur_st in ("charging", "charge_done") and prev_st == "goto_charge":
                     self._stop_dj_loop(dev.id)
-                    self._silence_robot_music(dev, delay_sec=1.5 if self.settings.poll_interval_active_sec > 0 else 0.0)
                 if cur_st in ("charging", "charge_done", "standby"):
                     self._unjam_attempts[dev.id] = 0
                 self._prev_status[dev.id] = cur_st

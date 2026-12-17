@@ -379,21 +379,38 @@ def build_voice_pack_tarball(
     """
     out_path.parent.mkdir(parents=True, exist_ok=True)
     start_samples: List[float] = []
+    music_samples: List[float] = []
     if include_r2d2_intro or music_path is None:
         start_samples.extend(r2d2_start_samples(sr=sr))
     if music_path is not None:
         if start_samples:
             start_samples.extend(_silence(0.15, sr=sr))
-        start_samples.extend(
-            decode_audio_to_pcm_floats(music_path, start_sec=start_sec, duration_sec=duration_sec, sr=sr)
+        music_samples = decode_audio_to_pcm_floats(
+            music_path, start_sec=start_sec, duration_sec=duration_sec, sr=sr
         )
+        start_samples.extend(music_samples)
 
     start_wav = floats_to_wav_bytes(start_samples, sr=sr)
+
+    # Smooth 7-second quadratic fade-out (100% -> 0%) + gentle R2-D2 dock chirp when returning to base!
+    if music_samples:
+        fade_len = min(len(music_samples), int(sr * 7.0))
+        # Take a recognizable mid-song slice (or start if short track) and fade smoothly to silence
+        slice_start = min(max(0, len(music_samples) - fade_len), int(sr * 35.0))
+        outro = music_samples[slice_start : slice_start + fade_len]
+        n_out = max(1, len(outro))
+        faded_outro = [v * ((1.0 - (i / n_out)) ** 1.8) * 0.85 for i, v in enumerate(outro)]
+        gentle_dock_r2 = [v * 0.55 for v in synth_r2d2_emotion("dock", sr=sr)]
+        dock_wav = floats_to_wav_bytes(faded_outro + _silence(0.12, sr=sr) + gentle_dock_r2, sr=sr)
+    else:
+        dock_wav = floats_to_wav_bytes(synth_r2d2_emotion("dock", sr=sr), sr=sr)
+
+    # Soft cozy R2-D2 purr on dock contacts -> interrupts any leftover fade-out and leaves robot silent!
+    charging_wav = floats_to_wav_bytes([v * 0.48 for v in synth_r2d2_emotion("charging", sr=sr)], sr=sr)
+
     start_group = list(START_CLEAN_NAMES)
     emotion_groups = [
         (FINISH_CLEAN_NAMES, "finish"),
-        (DOCK_RETURN_NAMES, "dock"),
-        (CHARGING_NAMES, "charging"),
         (PAUSE_STOP_NAMES, "pause"),
         (SEEK_NAMES, "seek"),
         (SCREAM_STUCK_NAMES, "scream"),
@@ -408,6 +425,8 @@ def build_voice_pack_tarball(
 
     with tarfile.open(out_path, "w:gz", compresslevel=6) as tar:
         _add_hardlink_group(tar, start_group, start_wav)
+        _add_hardlink_group(tar, DOCK_RETURN_NAMES, dock_wav)
+        _add_hardlink_group(tar, CHARGING_NAMES, charging_wav)
         for names, emotion in emotion_groups:
             wav_b = floats_to_wav_bytes(synth_r2d2_emotion(emotion, sr=sr), sr=sr)
             _add_hardlink_group(tar, names, wav_b)
