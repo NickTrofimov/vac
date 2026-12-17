@@ -10,6 +10,7 @@ from datetime import datetime
 from typing import Any, Callable, Dict, List, Optional
 
 from src.config import ConfigStore, Settings
+from src.dance import DanceEngine
 from src.map_engine import (
     MapManager,
     encode_room_clean_0x14,
@@ -69,6 +70,13 @@ class VacuumController:
         self._dj_lock = threading.Lock()
         self._unjam_locks: Dict[str, threading.Lock] = {}
         self._unjam_locks_guard = threading.Lock()
+
+        self.dance = DanceEngine(
+            transport=transport,
+            voicepack=voicepack,
+            on_update=self._notify_state_change,
+            on_event=self.append_event,
+        )
 
         self.load_devices()
 
@@ -209,11 +217,15 @@ class VacuumController:
             return {"ok": ok, "error": dev.last_error if not ok else None, "device": dev.to_dict()}
 
         if action == "start":
+            if self.dance.status_dict().get("active"):
+                self.dance.stop(dev, silence_music=False)
             return self.start_cleaning_reliable(
                 dev, suction=value, source=source, verify_delay_sec=verify_delay_sec
             )
 
         if action == "pause":
+            if self.dance.status_dict().get("active"):
+                self.dance.stop(dev, silence_music=False)
             codes = {"pause": True} if "pause" in dev.code_to_dp else {"power_go": False, "mode": "standby"}
             ok, err = self.transport.send_codes(dev, codes)
             self.append_event("info" if ok else "error", dev.name, dev.id, f"Пауза ({source}): {'OK' if ok else err}")
@@ -240,6 +252,8 @@ class VacuumController:
             return {"ok": ok, "error": err, "device": dev.to_dict()}
 
         if action == "dock":
+            if self.dance.status_dict().get("active"):
+                self.dance.stop(dev, silence_music=False)
             if "switch_charge" in dev.code_to_dp:
                 codes = {"switch_charge": True}
             elif "chargego" in dev.mode_options:
@@ -263,6 +277,8 @@ class VacuumController:
             return {"ok": ok, "error": err, "device": dev.to_dict()}
 
         if action == "silence":
+            if self.dance.status_dict().get("active"):
+                self.dance.stop(dev, silence_music=False)
             self._stop_dj_loop(dev.id)
             if "seek" in dev.code_to_dp:
                 ok, err = self.transport.send_codes(dev, {"seek": True})
@@ -686,6 +702,7 @@ class VacuumController:
 
     def stop_watchdog(self) -> None:
         self._stop_ev.set()
+        self.dance.stop(silence_music=False)
         with self._dj_lock:
             for ev in self._dj_stops.values():
                 ev.set()

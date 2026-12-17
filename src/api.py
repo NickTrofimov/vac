@@ -20,10 +20,12 @@ from src.media.r2d2 import R2D2_EMOTION_CATALOG, synth_r2d2_emotion
 from src.media.spotify import SpotifyClient
 from src.models import (
     ActionRequest,
+    DanceStartRequest,
     MediaSettingsRequest,
     NotificationSettingsRequest,
     PinLoginRequest,
     RoomCleanRequest,
+    RoomNamesRequest,
     ScheduleCreateRequest,
     ScheduleToggleRequest,
     SpotCleanRequest,
@@ -144,6 +146,8 @@ def create_app(
             "events": controller.recent_events(60),
             "media": media.status_dict(),
             "voicepack": voicepack.status_dict(),
+            "dance": controller.dance.status_dict(),
+            "dance_presets": controller.dance.list_presets(),
             "unjam": app_cfg.get("unjam", {}),
             "map_cloud_configured": map_mgr.cloud_configured,
             "r2d2_catalog": R2D2_EMOTION_CATALOG,
@@ -258,6 +262,27 @@ def create_app(
             raise HTTPException(status_code=404, detail="Device not found")
         return controller.perform_action(dev_id, req.action, req.value, source="web_ui")
 
+    @app.post("/api/devices/{dev_id}/dance/start", dependencies=[Depends(require_pin)])
+    def dance_start(dev_id: str, req: DanceStartRequest):
+        dev = controller.devices.get(dev_id)
+        if not dev:
+            raise HTTPException(status_code=404, detail="Device not found")
+        return controller.dance.start(
+            dev,
+            preset_id=req.preset,
+            with_music=req.with_music,
+            pack_id=req.pack_id,
+            loops=req.loops,
+            return_to_dock=req.return_to_dock,
+        )
+
+    @app.post("/api/devices/{dev_id}/dance/stop", dependencies=[Depends(require_pin)])
+    def dance_stop(dev_id: str):
+        dev = controller.devices.get(dev_id)
+        if not dev:
+            raise HTTPException(status_code=404, detail="Device not found")
+        return controller.dance.stop(dev, silence_music=True)
+
     # ---------- Schedules ----------
 
     @app.post("/api/schedules", dependencies=[Depends(require_pin)])
@@ -340,17 +365,42 @@ def create_app(
 
     # ---------- Apartment Map & Local LAN Zone/Room/Spot Cleaning (DP 15) ----------
 
+    def _apply_room_names(dev_id: str, decoded: Optional[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
+        if not decoded:
+            return None
+        custom = (store.load().get("room_names") or {}).get(dev_id) or {}
+        if custom and isinstance(decoded.get("rooms"), list):
+            for r in decoded["rooms"]:
+                override = custom.get(str(r.get("id")))
+                if override:
+                    r["name"] = override
+        return decoded
+
     @app.get("/api/map/{dev_id}", dependencies=[Depends(require_pin)])
     def get_cached_map(dev_id: str):
         if dev_id not in controller.devices:
             raise HTTPException(status_code=404, detail="Device not found")
-        cached = map_mgr.load_cached_map(dev_id)
+        cached = _apply_room_names(dev_id, map_mgr.load_cached_map(dev_id))
         return {
             "ok": True,
             "has_map": cached is not None,
             "cloud_configured": map_mgr.cloud_configured,
             "map": cached,
         }
+
+    @app.post("/api/map/{dev_id}/room_names", dependencies=[Depends(require_pin)])
+    def save_room_names(dev_id: str, req: RoomNamesRequest):
+        if dev_id not in controller.devices:
+            raise HTTPException(status_code=404, detail="Device not found")
+        cleaned = {str(k): str(v).strip()[:40] for k, v in req.names.items() if str(v).strip()}
+
+        def _mut(cfg: Dict[str, Any]) -> None:
+            rn = cfg.setdefault("room_names", {})
+            rn.setdefault(dev_id, {}).update(cleaned)
+
+        store.update(_mut)
+        push_state()
+        return {"ok": True, "names": cleaned}
 
     @app.post("/api/map/{dev_id}/sync", dependencies=[Depends(require_pin)])
     def sync_map_from_cloud(dev_id: str):
@@ -359,8 +409,9 @@ def create_app(
         ok, decoded, err = map_mgr.fetch_from_tuya_cloud(dev_id)
         if not ok:
             return {"ok": False, "error": err}
+        decoded = _apply_room_names(dev_id, decoded)
         dev = controller.devices[dev_id]
-        controller.append_event("info", dev.name, dev.id, f"🗺️ Карта квартиры загружена ({decoded['width']}×{decoded['height']}, комнат: {len(decoded['rooms'])})")
+        controller.append_event("info", dev.name, dev.id, f"Карта квартиры загружена ({decoded['width']}×{decoded['height']}, комнат: {len(decoded['rooms'])})")
         push_state()
         return {"ok": True, "map": decoded}
 
@@ -374,7 +425,7 @@ def create_app(
         if len(raw) > MAX_MAP_IMPORT_BYTES:
             raise HTTPException(status_code=413, detail="Файл карты больше 5 МБ")
         try:
-            decoded = map_mgr.import_raw_map(dev_id, raw)
+            decoded = _apply_room_names(dev_id, map_mgr.import_raw_map(dev_id, raw))
         except Exception as exc:
             raise HTTPException(status_code=400, detail=f"Не удалось разобрать карту: {exc}")
         push_state()

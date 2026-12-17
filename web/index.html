@@ -3,187 +3,341 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <title>SHELIKI Control</title>
-  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='32' r='28' fill='%230f172a' stroke='%2338bdf8' stroke-width='5'/%3E%3Ccircle cx='32' cy='32' r='10' fill='%2338bdf8'/%3E%3C/svg%3E" />
+  <title>SHELIKI</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='32' r='28' fill='%2317191d' stroke='%23ff5c28' stroke-width='5'/%3E%3Ccircle cx='32' cy='32' r='9' fill='%23ff5c28'/%3E%3C/svg%3E" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet" />
   <style>
     :root {
-      --bg: #0a0c10;
-      --surface: #12161f;
-      --surface-2: #191f2b;
-      --border: #252d3d;
-      --text: #edf2f7;
-      --muted: #8b97ab;
-      --accent: #38bdf8;
-      --accent-soft: rgba(56, 189, 248, 0.14);
-      --spotify: #1db954;
-      --green: #22c55e;
-      --amber: #f59e0b;
-      --red: #ef4444;
-      --radius: 14px;
+      --bg: #0f1012;
+      --surface: #17191d;
+      --surface-2: #202329;
+      --surface-3: #282c34;
+      --border: #2c3038;
+      --border-hi: #3b404c;
+      --text: #f3f4f6;
+      --muted: #8b919d;
+      --accent: #ff5c28;
+      --accent-hover: #ff7145;
+      --accent-soft: rgba(255, 92, 40, 0.14);
+      --ok: #29c76f;
+      --ok-soft: rgba(41, 199, 111, 0.14);
+      --warn: #f5a524;
+      --warn-soft: rgba(245, 165, 36, 0.14);
+      --danger: #e5484d;
+      --danger-soft: rgba(229, 72, 77, 0.14);
+      --radius: 16px;
+      --font-display: "Space Grotesk", -apple-system, BlinkMacSystemFont, "SF Pro Display", sans-serif;
+      --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
     }
 
-    * { box-sizing: border-box; margin: 0; padding: 0; }
+    * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+
     body {
-      font-family: -apple-system, BlinkMacSystemFont, "Inter", "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", system-ui, sans-serif;
       background: var(--bg);
       color: var(--text);
       min-height: 100vh;
-      padding: 16px 14px 72px;
+      padding: 18px 16px 96px;
       line-height: 1.45;
+      -webkit-font-smoothing: antialiased;
     }
-    .wrap { max-width: 1080px; margin: 0 auto; }
 
+    .wrap { max-width: 760px; margin: 0 auto; }
+
+    /* Header */
     header {
-      display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center;
-      gap: 12px; padding-bottom: 14px; margin-bottom: 16px; border-bottom: 1px solid var(--border);
+      display: flex; justify-content: space-between; align-items: center;
+      gap: 12px; margin-bottom: 18px;
     }
-    .brand { display: flex; align-items: center; gap: 11px; }
-    .logo {
-      width: 38px; height: 38px; border-radius: 50%;
-      background: radial-gradient(circle at 30% 30%, #38bdf8, #0f172a 70%);
-      border: 2px solid #334155; display: grid; place-items: center;
+    .brand { display: flex; align-items: center; gap: 10px; }
+    .brand-mark {
+      width: 30px; height: 30px; border-radius: 50%;
+      background: var(--surface-2); border: 1.5px solid var(--border-hi);
+      display: grid; place-items: center; flex-shrink: 0;
     }
-    .logo::after { content: ""; width: 12px; height: 12px; border-radius: 50%; background: var(--bg); border: 2px solid var(--accent); }
-    h1 { font-size: 18px; font-weight: 700; letter-spacing: -0.02em; }
-    .sub { font-size: 12px; color: var(--muted); }
+    .brand-mark span { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); }
+    h1 { font-family: var(--font-display); font-size: 17px; font-weight: 700; letter-spacing: 0.04em; }
 
-    .hdr-right { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-    .chip {
-      font-size: 11.5px; color: var(--muted); background: var(--surface);
-      border: 1px solid var(--border); padding: 6px 10px; border-radius: 999px;
-      font-family: ui-monospace, SFMono-Regular, monospace;
+    .hdr-right { display: flex; align-items: center; gap: 8px; }
+    .ws-pill {
+      display: inline-flex; align-items: center; gap: 6px;
+      font-family: var(--font-mono); font-size: 11.5px; color: var(--muted);
+      background: var(--surface); border: 1px solid var(--border);
+      padding: 6px 10px; border-radius: 999px;
     }
-    .ws-dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--amber); margin-right: 6px; }
-    .ws-dot.ok { background: var(--green); }
+    .led { width: 7px; height: 7px; border-radius: 50%; background: var(--muted); flex-shrink: 0; }
+    .led.ok { background: var(--ok); box-shadow: 0 0 8px rgba(41, 199, 111, 0.55); }
+    .led.warn { background: var(--warn); }
 
+    /* Navigation */
     nav.tabs {
-      display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-bottom: 18px;
+      display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px;
+      background: var(--surface); border: 1px solid var(--border);
+      padding: 5px; border-radius: 14px; margin-bottom: 18px;
     }
     .tab {
-      background: var(--surface); color: var(--muted); border: 1px solid var(--border);
-      padding: 11px 10px; border-radius: 12px; font-size: 13.5px; font-weight: 600; text-align: center;
+      background: transparent; color: var(--muted); border: none;
+      padding: 10px 8px; border-radius: 10px; font-size: 13px; font-weight: 600;
+      display: flex; align-items: center; justify-content: center; gap: 6px;
+      min-height: 40px; cursor: pointer; transition: color 0.15s, background 0.15s;
     }
-    .tab.active { background: var(--accent-soft); color: var(--accent); border-color: rgba(56,189,248,0.5); }
+    .tab svg { width: 16px; height: 16px; stroke: currentColor; fill: none; stroke-width: 1.8; flex-shrink: 0; }
+    .tab.active { background: var(--surface-3); color: var(--text); }
+
     .panel { display: none; }
     .panel.active { display: block; }
 
+    /* Buttons */
     button {
-      font: inherit; cursor: pointer; border: none; border-radius: 10px;
-      padding: 10px 14px; font-size: 13.5px; font-weight: 600;
-      display: inline-flex; align-items: center; justify-content: center; gap: 6px;
-      transition: transform 0.08s ease, opacity 0.15s ease, background 0.15s ease;
+      font: inherit; cursor: pointer; border: none; border-radius: 12px;
+      padding: 12px 16px; font-size: 14px; font-weight: 600;
+      display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+      min-height: 44px; transition: transform 0.08s ease, background 0.15s ease, opacity 0.15s ease;
     }
-    button:active { transform: scale(0.97); }
-    button:disabled { opacity: 0.4; cursor: not-allowed; }
-    .btn-primary { background: var(--accent); color: #06131c; }
-    .btn-primary:hover:not(:disabled) { background: #67cdf9; }
-    .btn-spotify { background: var(--spotify); color: #04190b; }
-    .btn-spotify:hover:not(:disabled) { background: #26d464; }
-    .btn-sec { background: var(--surface-2); color: var(--text); border: 1px solid var(--border); }
-    .btn-sec:hover:not(:disabled) { background: #232b3c; }
-    .btn-warn { background: rgba(245, 158, 11, 0.14); color: #fcd34d; border: 1px solid rgba(245, 158, 11, 0.35); }
-    .btn-danger { background: rgba(239, 68, 68, 0.14); color: #fca5a5; border: 1px solid rgba(239, 68, 68, 0.35); }
-    .btn-sm { padding: 7px 11px; font-size: 12.5px; border-radius: 8px; }
+    button:active:not(:disabled) { transform: scale(0.98); }
+    button:disabled { opacity: 0.38; cursor: not-allowed; }
+    button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
-    .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(310px, 1fr)); gap: 14px; }
+    .btn-primary { background: var(--accent); color: #fff; }
+    .btn-primary:hover:not(:disabled) { background: var(--accent-hover); }
+    .btn-sec { background: var(--surface-2); color: var(--text); border: 1px solid var(--border); }
+    .btn-sec:hover:not(:disabled) { background: var(--surface-3); border-color: var(--border-hi); }
+    .btn-danger { background: var(--danger-soft); color: #ff8c90; border: 1px solid rgba(229, 72, 77, 0.35); }
+    .btn-danger:hover:not(:disabled) { background: rgba(229, 72, 77, 0.22); }
+    .btn-ghost { background: transparent; color: var(--muted); border: 1px solid transparent; padding: 8px 10px; min-height: 36px; font-size: 13px; }
+    .btn-ghost:hover:not(:disabled) { color: var(--text); background: var(--surface-2); }
+    .btn-sm { padding: 8px 12px; font-size: 13px; min-height: 38px; border-radius: 10px; }
+
+    /* Cards & Layout */
     .card {
       background: var(--surface); border: 1px solid var(--border);
-      border-radius: var(--radius); padding: 16px;
+      border-radius: var(--radius); padding: 18px;
     }
-    .card.online { border-color: rgba(34, 197, 94, 0.35); }
-    .card + .card-sp { margin-top: 14px; }
+    .card + .card { margin-top: 12px; }
+    .card-hdr { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 14px; }
+    .card-title { font-family: var(--font-display); font-size: 15px; font-weight: 600; }
+    .sub { font-size: 12.5px; color: var(--muted); }
+    .mono { font-family: var(--font-mono); }
 
-    .card-hdr { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; margin-bottom: 12px; }
-    .dev-title { font-size: 17px; font-weight: 700; }
-    .dev-meta { font-size: 11.5px; color: var(--muted); font-family: ui-monospace, SFMono-Regular, monospace; }
-
+    /* Badges */
     .badge {
-      font-size: 11px; font-weight: 700; padding: 3px 9px; border-radius: 999px;
-      display: inline-flex; align-items: center; gap: 5px; white-space: nowrap;
+      font-family: var(--font-mono); font-size: 11px; font-weight: 600;
+      padding: 4px 9px; border-radius: 999px; display: inline-flex; align-items: center; gap: 5px;
+      white-space: nowrap;
     }
-    .badge-on { background: rgba(34,197,94,0.14); color: #86efac; border: 1px solid rgba(34,197,94,0.35); }
-    .badge-off { background: rgba(148,163,184,0.12); color: #94a3b8; border: 1px solid rgba(148,163,184,0.25); }
-    .badge-warn { background: rgba(245,158,11,0.14); color: #fcd34d; border: 1px solid rgba(245,158,11,0.35); }
-    .badge-sp { background: rgba(29,185,84,0.14); color: #86efac; border: 1px solid rgba(29,185,84,0.35); }
+    .badge-on { background: var(--ok-soft); color: #6ee7a0; }
+    .badge-off { background: var(--surface-2); color: var(--muted); }
+    .badge-warn { background: var(--warn-soft); color: #fbbf24; }
+    .badge-accent { background: var(--accent-soft); color: #ff8a65; }
 
-    .stats { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 12px; }
-    .stat { background: var(--surface-2); border: 1px solid var(--border); border-radius: 10px; padding: 9px 11px; }
-    .stat-k { font-size: 10.5px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
-    .stat-v { font-size: 15px; font-weight: 700; margin-top: 2px; }
-    .bar { height: 4px; background: #263042; border-radius: 99px; margin-top: 6px; overflow: hidden; }
-    .bar-fill { height: 100%; border-radius: 99px; }
+    /* Signature Hero: Live Robot Chassis */
+    .hero {
+      display: flex; align-items: center; gap: 16px; margin-bottom: 18px;
+    }
+    .disc-wrap {
+      position: relative; width: 72px; height: 72px; flex-shrink: 0;
+      display: grid; place-items: center;
+    }
+    .disc-svg { width: 72px; height: 72px; }
+    .disc-wrap.cleaning .turret-ring {
+      transform-origin: 36px 36px;
+      animation: spin 4s linear infinite;
+    }
+    .disc-wrap.dancing .pulse-ring {
+      transform-origin: 36px 36px;
+      animation: dancePulse 0.75s ease-in-out infinite alternate;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    @keyframes dancePulse {
+      from { transform: scale(0.94); opacity: 0.4; }
+      to { transform: scale(1.06); opacity: 1; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .disc-wrap.cleaning .turret-ring, .disc-wrap.dancing .pulse-ring { animation: none; }
+    }
 
+    .hero-info { flex: 1; min-width: 0; }
+    .hero-top { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+    .dev-name { font-family: var(--font-display); font-size: 20px; font-weight: 700; letter-spacing: -0.02em; }
+    .batt-readout { font-family: var(--font-mono); font-size: 18px; font-weight: 600; font-variant-numeric: tabular-nums; }
+    .hero-status { font-size: 14px; color: var(--muted); margin-top: 2px; }
+    .hero-status.active { color: var(--text); }
+    .batt-bar { height: 4px; background: var(--surface-3); border-radius: 99px; margin-top: 10px; overflow: hidden; }
+    .batt-fill { height: 100%; border-radius: 99px; transition: width 0.3s ease; }
+
+    /* Primary Action Deck */
+    .deck { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 16px; }
+    .deck .span-2 { grid-column: span 2; }
+    .btn-hero { min-height: 52px; font-size: 15px; font-family: var(--font-display); letter-spacing: 0.01em; }
+
+    /* Inline Tesla Dance Drawer */
+    .dance-panel {
+      background: var(--surface-2); border: 1px solid var(--border);
+      border-radius: 14px; padding: 14px; margin-bottom: 16px;
+    }
+    .dance-panel.live { border-color: rgba(255, 92, 40, 0.55); background: linear-gradient(180deg, rgba(255,92,40,0.09), var(--surface-2)); }
+    .preset-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-bottom: 10px; }
+    .preset-btn {
+      min-height: 40px; padding: 8px 6px; font-size: 12.5px; border-radius: 10px;
+      background: var(--surface); color: var(--muted); border: 1px solid var(--border);
+    }
+    .preset-btn.active { background: var(--accent-soft); color: var(--text); border-color: rgba(255, 92, 40, 0.55); }
+    .dance-bar { height: 5px; background: var(--surface); border-radius: 99px; overflow: hidden; margin: 10px 0 12px; }
+    .dance-bar-fill { height: 100%; background: var(--accent); transition: width 0.35s ease; }
+
+    /* Compact Segmented Controls */
+    .ctrl-rows { display: flex; flex-direction: column; gap: 10px; }
+    .ctrl-row { display: grid; grid-template-columns: 82px 1fr; align-items: center; gap: 10px; }
+    .ctrl-lbl { font-size: 12.5px; color: var(--muted); }
+    .seg-group {
+      display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 4px;
+      background: var(--surface-2); padding: 3px; border-radius: 11px; border: 1px solid var(--border);
+    }
+    .seg-b {
+      min-height: 36px; padding: 6px 8px; font-size: 13px; border-radius: 8px;
+      background: transparent; color: var(--muted); border: none; font-weight: 500;
+    }
+    .seg-b.active { background: var(--surface-3); color: var(--text); font-weight: 600; }
+
+    /* Now Playing Bar */
+    .now-playing {
+      display: flex; align-items: center; justify-content: space-between; gap: 10px;
+      margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--border);
+    }
+    .np-text { min-width: 0; }
+    .np-title { font-size: 13.5px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+    /* Alerts */
     .alert-err {
-      background: rgba(239,68,68,0.12); border: 1px solid rgba(239,68,68,0.35);
-      color: #fecaca; border-radius: 10px; padding: 9px 11px; font-size: 12.5px; margin-bottom: 12px;
+      background: var(--danger-soft); border: 1px solid rgba(229,72,77,0.35);
+      color: #ffb3b6; border-radius: 12px; padding: 10px 12px; font-size: 13px; margin-bottom: 14px;
     }
     .alert-warn {
-      background: rgba(245,158,11,0.1); border: 1px solid rgba(245,158,11,0.3);
-      color: #fde68a; border-radius: 10px; padding: 9px 11px; font-size: 12px; margin-bottom: 12px;
+      background: var(--warn-soft); border: 1px solid rgba(245,165,36,0.35);
+      color: #fde68a; border-radius: 12px; padding: 10px 12px; font-size: 13px; margin-bottom: 14px;
     }
 
-    .actions { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; margin-bottom: 10px; }
-    .span-2 { grid-column: span 2; }
-
-    .seg { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 8px; }
-    .seg-lbl { font-size: 11.5px; color: var(--muted); min-width: 66px; }
-    .seg-b { padding: 5px 9px; font-size: 12px; border-radius: 7px; background: var(--surface-2); color: var(--muted); border: 1px solid var(--border); }
-    .seg-b.active { background: var(--accent-soft); color: var(--accent); border-color: rgba(56,189,248,0.5); }
-
+    /* Form Controls */
     .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 10px; }
+    .row:last-child { margin-bottom: 0; }
     select, input[type="time"], input[type="text"], input[type="password"], input[type="number"] {
       background: var(--surface-2); color: var(--text); border: 1px solid var(--border);
-      border-radius: 9px; padding: 8px 10px; font: inherit; font-size: 13px;
-      min-width: 0; max-width: 100%;
+      border-radius: 10px; padding: 9px 11px; font: inherit; font-size: 13.5px;
+      min-height: 40px; min-width: 0; max-width: 100%;
     }
-    input[type="range"] { accent-color: var(--accent); }
-    label.chk { display: flex; align-items: center; gap: 8px; font-size: 13px; margin-bottom: 8px; cursor: pointer; }
+    input[type="range"] { accent-color: var(--accent); cursor: pointer; }
+    label.chk { display: inline-flex; align-items: center; gap: 8px; font-size: 13.5px; cursor: pointer; color: var(--text); }
+    input[type="checkbox"] { width: 16px; height: 16px; accent-color: var(--accent); cursor: pointer; }
 
-    .days { display: flex; flex-wrap: wrap; gap: 5px; margin-bottom: 10px; }
-    .day {
-      padding: 6px 10px; border-radius: 8px; font-size: 12px; font-weight: 600;
-      background: var(--surface-2); color: var(--muted); border: 1px solid var(--border); cursor: pointer;
+    /* Details / Collapsible */
+    details.drawer {
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: var(--radius); margin-top: 12px; overflow: hidden;
     }
-    .day.on { background: var(--accent-soft); color: var(--accent); border-color: rgba(56,189,248,0.5); }
+    details.drawer summary {
+      list-style: none; cursor: pointer; padding: 14px 18px;
+      font-size: 13.5px; font-weight: 600; color: var(--muted);
+      display: flex; justify-content: space-between; align-items: center;
+    }
+    details.drawer summary::-webkit-details-marker { display: none; }
+    details.drawer summary::after { content: "▾"; font-size: 12px; transition: transform 0.15s; }
+    details.drawer[open] summary::after { transform: rotate(180deg); }
+    details.drawer .drawer-body { padding: 0 18px 16px; border-top: 1px solid var(--border); padding-top: 14px; }
 
-    .list { display: flex; flex-direction: column; gap: 8px; margin-top: 10px; }
+    /* Lists & Chips */
+    .list { display: flex; flex-direction: column; gap: 8px; }
     .item {
       display: flex; justify-content: space-between; align-items: center; gap: 10px;
-      background: var(--surface-2); border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px;
+      background: var(--surface-2); border: 1px solid var(--border);
+      border-radius: 12px; padding: 11px 13px;
     }
-    .events { max-height: 320px; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; }
-    .evt { background: var(--surface-2); border-left: 3px solid var(--accent); border-radius: 8px; padding: 7px 10px; font-size: 12.5px; }
-    .evt.warn { border-left-color: var(--amber); }
-    .evt.error { border-left-color: var(--red); }
-    .evt-hdr { display: flex; justify-content: space-between; font-size: 11px; color: var(--muted); margin-bottom: 2px; }
+    .item.active-item { border-color: rgba(41, 199, 111, 0.4); }
+    .item-main { min-width: 0; flex: 1; }
+    .item-title { font-size: 14px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
-    .code-hint {
-      background: #0b0e14; border: 1px solid var(--border); border-radius: 9px;
-      padding: 10px 12px; font-family: ui-monospace, SFMono-Regular, monospace; font-size: 11.5px;
-      color: #93c5fd; margin-bottom: 10px; white-space: pre-wrap; word-break: break-all;
+    .days { display: grid; grid-template-columns: repeat(7, 1fr); gap: 5px; margin-bottom: 12px; }
+    .day {
+      min-height: 38px; display: grid; place-items: center;
+      border-radius: 9px; font-size: 12.5px; font-weight: 600;
+      background: var(--surface-2); color: var(--muted); border: 1px solid var(--border); cursor: pointer;
     }
+    .day.on { background: var(--accent-soft); color: var(--text); border-color: rgba(255, 92, 40, 0.55); }
 
+    .r2-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
+    .r2-chip {
+      background: var(--surface-2); border: 1px solid var(--border); border-radius: 10px;
+      padding: 10px 12px; text-align: left; display: flex; flex-direction: column; gap: 2px;
+      align-items: flex-start; min-height: 54px;
+    }
+    .r2-chip:hover { border-color: var(--border-hi); background: var(--surface-3); }
+
+    /* Map */
+    .map-modes {
+      display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px;
+      background: var(--surface-2); padding: 3px; border-radius: 11px; border: 1px solid var(--border);
+      margin-bottom: 10px;
+    }
+    .map-wrap {
+      background: #0b0c0e; border: 1px solid var(--border);
+      border-radius: 14px; overflow: hidden; touch-action: none;
+    }
+    #mapCanvas { width: 100%; height: auto; display: block; cursor: crosshair; }
+    .room-chip-wrap { display: inline-flex; align-items: center; background: var(--surface-2); border: 1px solid var(--border); border-radius: 10px; overflow: hidden; }
+    .room-chip-wrap.selected { border-color: var(--accent); background: var(--accent-soft); }
+    .room-chip-btn { background: transparent; border: none; color: var(--text); padding: 8px 12px; min-height: 38px; font-size: 13px; }
+    .room-edit-btn { background: transparent; border: none; border-left: 1px solid var(--border); color: var(--muted); padding: 8px 9px; min-height: 38px; font-size: 12px; }
+    .room-edit-btn:hover { color: var(--text); }
+
+    /* Events */
+    .events { max-height: 280px; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; }
+    .evt {
+      background: var(--surface-2); border-left: 2.5px solid var(--border-hi);
+      border-radius: 8px; padding: 8px 10px; font-size: 12.5px;
+    }
+    .evt.warn { border-left-color: var(--warn); }
+    .evt.error { border-left-color: var(--danger); }
+    .evt-ts { font-family: var(--font-mono); font-size: 11px; color: var(--muted); margin-bottom: 2px; }
+
+    /* PIN Overlay & Toast */
     .pin-overlay {
-      position: fixed; inset: 0; background: rgba(10,12,16,0.95); z-index: 100;
+      position: fixed; inset: 0; background: rgba(10,11,13,0.95); z-index: 100;
       display: none; place-items: center; padding: 20px;
     }
     .pin-box { background: var(--surface); border: 1px solid var(--border); border-radius: 16px; padding: 24px; max-width: 340px; width: 100%; }
 
     .toast {
-      position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%) translateY(12px);
-      background: #1e293b; color: var(--text); border: 1px solid var(--accent);
-      padding: 10px 16px; border-radius: 10px; font-size: 13px; font-weight: 500;
+      position: fixed; bottom: 82px; left: 50%; transform: translateX(-50%) translateY(10px);
+      background: var(--surface-3); color: var(--text); border: 1px solid var(--border-hi);
+      padding: 10px 16px; border-radius: 12px; font-size: 13.5px; font-weight: 500;
       opacity: 0; pointer-events: none; transition: all 0.2s ease; z-index: 90; max-width: 92vw; text-align: center;
+      box-shadow: 0 8px 28px rgba(0,0,0,0.45);
     }
     .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+    /* Mobile bottom tab bar */
+    @media (max-width: 640px) {
+      body { padding: 14px 12px 104px; }
+      nav.tabs {
+        position: fixed; left: 0; right: 0; bottom: 0; z-index: 50;
+        margin: 0; border-radius: 0; border: none; border-top: 1px solid var(--border);
+        background: rgba(23, 25, 29, 0.94); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px);
+        padding: 6px 8px calc(8px + env(safe-area-inset-bottom));
+      }
+      .tab { flex-direction: column; gap: 3px; font-size: 11px; padding: 6px 4px; min-height: 46px; }
+      .preset-grid { grid-template-columns: 1fr; }
+      .ctrl-row { grid-template-columns: 72px 1fr; gap: 8px; }
+    }
   </style>
 </head>
 <body>
   <div class="pin-overlay" id="pinOverlay">
     <div class="pin-box">
-      <h2 style="font-size:17px; margin-bottom:8px;">Вход в SHELIKI Control</h2>
-      <p class="sub" style="margin-bottom:14px;">Введи APP_PIN, заданный на сервере.</p>
+      <h2 style="font-family:var(--font-display); font-size:18px; margin-bottom:6px;">SHELIKI</h2>
+      <p class="sub" style="margin-bottom:14px;">Введи PIN-код доступа.</p>
       <form class="row" onsubmit="event.preventDefault();submitPin();">
+        <input type="text" name="username" value="sheliki" autocomplete="username" style="display:none;" aria-hidden="true" />
         <input type="password" id="pinInput" placeholder="PIN" autocomplete="current-password" style="flex:1;" />
         <button class="btn-primary btn-sm" type="submit">Войти</button>
       </form>
@@ -193,287 +347,202 @@
   <div class="wrap">
     <header>
       <div class="brand">
-        <div class="logo"></div>
-        <div>
-          <h1>SHELIKI Control</h1>
-          <div class="sub" id="hdrSub">Подключение...</div>
-        </div>
+        <div class="brand-mark"><span></span></div>
+        <h1>SHELIKI</h1>
       </div>
       <div class="hdr-right">
-        <span class="chip"><span class="ws-dot" id="wsDot"></span><span id="addrChip">localhost</span></span>
-        <button class="btn-sec btn-sm" id="scanBtn" onclick="scanDevices()">⟳ Скан сети</button>
+        <select id="globalDevSel" style="display:none; min-height:34px; padding:5px 9px; font-size:12.5px;" onchange="onGlobalDeviceChange()"></select>
+        <span class="ws-pill"><span class="led" id="wsDot"></span><span id="hdrMeta">подключение</span></span>
+        <button class="btn-ghost" id="scanBtn" onclick="scanDevices()" title="Найти робота в сети">Обновить</button>
       </div>
     </header>
 
-    <nav class="tabs">
-      <button class="tab active" id="tb-control" onclick="openTab('control')">🤖 Пульт</button>
-      <button class="tab" id="tb-map" onclick="openTab('map')">🗺️ Карта и Зоны</button>
-      <button class="tab" id="tb-schedule" onclick="openTab('schedule')">⏰ График</button>
-      <button class="tab" id="tb-media" onclick="openTab('media')">🎸 R2-D2 & Рок</button>
+    <nav class="tabs" aria-label="Разделы">
+      <button class="tab active" id="tb-control" onclick="openTab('control')">
+        <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3"/></svg>
+        <span>Пульт</span>
+      </button>
+      <button class="tab" id="tb-map" onclick="openTab('map')">
+        <svg viewBox="0 0 24 24"><path d="M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2V6z"/><path d="M9 4v14M15 6v14"/></svg>
+        <span>Карта</span>
+      </button>
+      <button class="tab" id="tb-media" onclick="openTab('media')">
+        <svg viewBox="0 0 24 24"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>
+        <span>Музыка</span>
+      </button>
+      <button class="tab" id="tb-schedule" onclick="openTab('schedule')">
+        <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
+        <span>График</span>
+      </button>
     </nav>
 
-    <!-- PANEL 1: CONTROL -->
+    <!-- TAB 1: REMOTE CONTROL -->
     <section class="panel active" id="p-control">
-      <div class="grid-2" id="devicesGrid"></div>
-      <div class="card card-sp" style="margin-top:14px;">
-        <div class="card-hdr">
-          <div>
-            <strong>🛡️ Авто-вытаскивание при зажёвывании (Auto-Unjam)</strong>
-            <div class="sub">При наматывании/застревании щёток, колёс или бампера сразу даёт паузу → отъезжает назад → разворачивается → продолжает уборку (на обрывах/лестнице заблокировано ради безопасности)</div>
+      <div id="deviceMain"></div>
+
+      <details class="drawer" id="moreDrawer">
+        <summary>Ещё: вытаскивание, сервис и уведомления</summary>
+        <div class="drawer-body">
+          <div class="row" id="extraActionsRow" style="margin-bottom:14px;"></div>
+
+          <div style="border-top:1px solid var(--border); padding-top:14px; margin-bottom:14px;">
+            <div class="sub" style="margin-bottom:8px; font-weight:600; color:var(--text);">Авто-вытаскивание при застревании</div>
+            <div class="row">
+              <label class="chk"><input type="checkbox" id="uEnabled" /> Включено</label>
+              <label class="chk"><input type="checkbox" id="uResume" /> Продолжить уборку</label>
+            </div>
+            <div class="row">
+              <span class="sub">Импульсов:</span>
+              <input type="number" id="uPulses" min="1" max="6" value="3" style="width:68px;" />
+              <span class="sub">Попыток:</span>
+              <input type="number" id="uMaxAtt" min="1" max="10" value="3" style="width:68px;" />
+              <button class="btn-sec btn-sm" onclick="saveUnjam()">Сохранить</button>
+            </div>
+          </div>
+
+          <div style="border-top:1px solid var(--border); padding-top:14px;">
+            <div class="sub" style="margin-bottom:8px; font-weight:600; color:var(--text);">Уведомления при ошибке</div>
+            <form class="row" onsubmit="event.preventDefault();saveNotif();">
+              <input type="text" name="username" value="telegram" autocomplete="username" style="display:none;" aria-hidden="true" />
+              <label class="chk"><input type="checkbox" id="nTgEn" /> Telegram</label>
+              <input type="password" id="nTgTok" placeholder="Bot Token" autocomplete="off" style="flex:1; min-width:140px;" />
+              <input type="text" id="nTgChat" placeholder="Chat ID" style="width:120px;" />
+              <label class="chk"><input type="checkbox" id="nMacEn" /> macOS</label>
+              <button class="btn-sec btn-sm" type="submit">Сохранить</button>
+              <button class="btn-ghost btn-sm" type="button" onclick="testNotif()">Тест</button>
+            </form>
           </div>
         </div>
-        <div class="row">
-          <label class="chk" style="margin:0;"><input type="checkbox" id="uEnabled" /> Авто-реверс включён</label>
-          <label class="chk" style="margin:0;"><input type="checkbox" id="uResume" /> Продолжать уборку после освобождения</label>
-          <span class="sub">Импульсов назад:</span>
-          <input type="number" id="uPulses" min="1" max="6" value="3" style="width:60px;" />
-          <span class="sub">Макс. попыток:</span>
-          <input type="number" id="uMaxAtt" min="1" max="10" value="3" style="width:60px;" />
-          <button class="btn-primary btn-sm" onclick="saveUnjam()">💾 Сохранить</button>
-        </div>
-      </div>
+      </details>
     </section>
 
-    <!-- PANEL 1B: INTERACTIVE MAP & LOCAL ZONE CLEANING -->
+    <!-- TAB 2: APARTMENT MAP -->
     <section class="panel" id="p-map">
       <div class="card">
         <div class="card-hdr">
           <div>
-            <strong>🗺️ Карта квартиры и уборка по зонам (100% локально по Wi-Fi через DP 15)</strong>
-            <div class="sub">Карта выгружается 1 раз и хранится у нас. Отправка в комнаты, зоны и точки работает напрямую без Smart Life!</div>
+            <div class="card-title">Карта квартиры</div>
+            <div class="sub" id="mapStatusLine">Загрузка карты...</div>
           </div>
-          <div style="display:flex;gap:6px;flex-wrap:wrap;">
-            <select id="mapDev" onchange="loadMapForSelected()"></select>
-            <button class="btn-primary btn-sm" id="mapSyncBtn" onclick="syncMap()">⟳ Скачать карту (1 раз)</button>
-            <label class="btn-sec btn-sm" style="cursor:pointer;">
-              📂 Импорт .bin
-              <input type="file" style="display:none;" onchange="importMapFile(this)" />
-            </label>
+          <div style="display:flex; gap:6px; align-items:center;">
+            <button class="btn-sec btn-sm" id="mapSyncBtn" onclick="syncMap()">Обновить</button>
           </div>
         </div>
 
-        <div id="mapSetupHint" class="code-hint" style="display:none;"></div>
+        <div id="mapSetupHint" class="alert-warn" style="display:none;"></div>
 
-        <div class="row" style="margin-bottom:8px;">
-          <button class="btn-sec btn-sm" id="mm-room" onclick="setMapMode('room')">👆 Комнаты</button>
-          <button class="btn-sec btn-sm" id="mm-zone" onclick="setMapMode('zone')">▭ Нарисовать зону</button>
-          <button class="btn-sec btn-sm" id="mm-spot" onclick="setMapMode('spot')">📍 Ехать в точку</button>
-          <button class="btn-sec btn-sm" id="mm-nogo" onclick="setMapMode('nogo')">🚫 Запретная зона</button>
-          <select id="mapTimes" style="width:92px;">
+        <div class="map-modes">
+          <button class="seg-b active" id="mm-room" onclick="setMapMode('room')">Комнаты</button>
+          <button class="seg-b" id="mm-zone" onclick="setMapMode('zone')">Зона</button>
+          <button class="seg-b" id="mm-spot" onclick="setMapMode('spot')">Точка</button>
+          <button class="seg-b" id="mm-nogo" onclick="setMapMode('nogo')">Запрет</button>
+        </div>
+
+        <div class="map-wrap">
+          <canvas id="mapCanvas" width="760" height="500"></canvas>
+        </div>
+
+        <div class="row" id="mapRoomsChips" style="margin-top:12px;"></div>
+
+        <div class="row" style="margin-top:12px;">
+          <select id="mapTimes" style="width:110px;">
             <option value="1">1 проход</option>
             <option value="2">2 прохода</option>
           </select>
-          <button class="btn-primary btn-sm" onclick="executeMapAction()">▶ Отправить робота</button>
-          <button class="btn-danger btn-sm" onclick="clearMapSelection()">🗑 Сброс</button>
-        </div>
-
-        <div style="position:relative; background:#090d14; border:1px solid var(--border); border-radius:12px; overflow:hidden; touch-action:none;">
-          <canvas id="mapCanvas" width="760" height="520" style="width:100%; height:auto; display:block; cursor:crosshair;"></canvas>
-        </div>
-        <div class="sub" id="mapStatusLine" style="margin-top:8px;">Загрузи карту, чтобы кликать по комнатам и рисовать зоны.</div>
-        <div class="row" id="mapRoomsChips" style="margin-top:8px;"></div>
-      </div>
-    </section>
-
-    <!-- PANEL 2: SCHEDULE & LOGS -->
-    <section class="panel" id="p-schedule">
-      <div class="grid-2">
-        <div class="card">
-          <div class="card-hdr"><strong>График уборки</strong></div>
-          <div class="row">
-            <select id="schedDev" style="flex:1;"></select>
-            <input type="time" id="schedTime" value="11:00" />
-            <select id="schedSuction">
-              <option value="">Мощность: текущая</option>
-              <option value="normal">normal</option>
-              <option value="strong">strong</option>
-              <option value="gentle">gentle</option>
-              <option value="quiet">quiet</option>
-            </select>
-          </div>
-          <div class="days" id="daysWrap"></div>
-          <div class="row">
-            <button class="btn-primary btn-sm" onclick="addSchedule()">+ Добавить график</button>
-            <span class="sub">С авто-ретраем 3 раза и очередью дозапуска 2 часа</span>
-          </div>
-          <div class="list" id="schedList"></div>
-        </div>
-
-        <div class="card">
-          <div class="card-hdr">
-            <strong>События и диагностика</strong>
-            <span class="sub" id="updTime"></span>
-          </div>
-          <div class="events" id="eventsList"></div>
+          <button class="btn-primary" style="flex:1;" onclick="executeMapAction()">Отправить</button>
+          <button class="btn-sec" onclick="clearMapSelection()">Сброс</button>
         </div>
       </div>
     </section>
 
-    <!-- PANEL 3: R2-D2 & ROCK -->
+    <!-- TAB 3: ON-ROBOT MUSIC & R2-D2 -->
     <section class="panel" id="p-media">
-      <!-- PRIMARY CARD: ON-ROBOT BUILT-IN SPEAKER -->
-      <div class="card online" style="margin-bottom:14px;">
+      <div class="card">
         <div class="card-hdr">
           <div>
-            <strong>🔊 Встроенный динамик пылесоса (R2-D2 + Музыка)</strong>
-            <div class="sub">Звуки R2-D2 и твои треки заливаются прямо в память D60S MAX (DP 35) и играют из его динамика</div>
+            <div class="card-title">Динамик пылесоса</div>
+            <div class="sub">Трек и звуки R2-D2 играют прямо с робота</div>
           </div>
-          <span class="badge badge-on" id="vpActiveBadge">Готов</span>
+          <span class="badge badge-off" id="vpActiveBadge">Готов</span>
         </div>
 
-        <label class="chk"><input type="checkbox" id="vpEnabled" /> Автоматически обновлять трек в динамике пылесоса перед каждой уборкой</label>
-        <label class="chk"><input type="checkbox" id="vpDjCont" /> 🎧 Непрерывный DJ на всю уборку (в фоне подгружает случайный полный трек и переключает на ходу!)</label>
-
-        <div class="row">
-          <select id="vpDevice" style="min-width:140px;"></select>
-          <select id="vpSelect" style="flex:1;"></select>
+        <div class="seg-group" style="margin-bottom:12px;" id="vpModeGroup">
+          <button class="seg-b" id="vpm-random" onclick="setVpMode('__random_dj__')">Случайный DJ</button>
+          <button class="seg-b" id="vpm-rotate" onclick="setVpMode('__rotate__')">По очереди</button>
+          <button class="seg-b" id="vpm-single" onclick="setVpMode('single')">Один трек</button>
         </div>
 
-        <div class="row">
-          <span class="sub">Громкость динамика пылесоса: <strong id="vpVolVal">100%</strong></span>
-          <input type="range" id="vpVol" min="0" max="100" step="5" value="100" oninput="document.getElementById('vpVolVal').textContent=this.value+'%'" style="flex:1;max-width:220px;" />
+        <div class="row" style="justify-content:space-between; margin-bottom:12px;">
+          <label class="chk"><input type="checkbox" id="vpDjCont" onchange="saveVoicePack(true)" /> Менять трек в фоне всю уборку</label>
+          <label class="chk"><input type="checkbox" id="vpEnabled" onchange="saveVoicePack(true)" /> Авто-обновление перед стартом</label>
         </div>
 
-        <div class="row">
-          <button class="btn-primary btn-sm" onclick="saveVoicePack()">💾 Сохранить</button>
-          <button class="btn-spotify btn-sm" id="vpFlashBtn" onclick="flashVoicePack(false)">⚡ Залить в пылесос сейчас</button>
-          <button class="btn-warn btn-sm" id="vpFlashStartBtn" onclick="flashVoicePack(true)">🚀 Залить и начать уборку</button>
+        <div class="row" style="margin-bottom:14px;">
+          <span class="sub">Громкость: <strong class="mono" style="color:var(--text);" id="vpVolVal">100%</strong></span>
+          <input type="range" id="vpVol" min="0" max="100" step="5" value="100"
+            oninput="document.getElementById('vpVolVal').textContent=this.value+'%'"
+            onchange="saveVoicePack(true)" style="flex:1;" />
+          <button class="btn-primary btn-sm" id="vpFlashBtn" onclick="flashVoicePack(false)">Залить трек</button>
         </div>
 
         <div class="list" id="vpPacksList"></div>
       </div>
 
-      <!-- R2-D2 11 EMOTIONS SOUNDBOARD -->
-      <div class="card" style="margin-bottom:14px;">
-        <div class="card-hdr">
-          <div>
-            <strong>🤖 Голос R2-D2: 11 разных звуков по ситуациям (стиль Бена Бертта / ARP 2600)</strong>
-            <div class="sub">Каждый звук зашит в свой файл внутри голосового пакета пылесоса — нажми ▶ чтобы послушать</div>
-          </div>
-        </div>
-        <div class="list" id="r2CatalogList"></div>
-      </div>
-
-      <details style="margin-bottom:14px;">
-        <summary style="cursor:pointer; color:var(--muted); font-size:13px; padding:6px 2px;">Дополнительно: внешний звук (Spotify Connect / динамик сервера / браузер)</summary>
-        <div class="grid-2" style="margin-top:10px;">
-        <!-- R2-D2 CARD -->
-        <div class="card">
-          <div class="card-hdr">
-            <strong>🤖 Звуки R2-D2</strong>
-            <span class="sub">Синтез WAV (старт / финиш / ошибка)</span>
-          </div>
-          <label class="chk"><input type="checkbox" id="mR2Enabled" /> Включить звуки R2-D2</label>
-          <label class="chk"><input type="checkbox" id="mR2Start" /> R2-D2 при старте уборки</label>
-          <label class="chk"><input type="checkbox" id="mR2Finish" /> R2-D2 при завершении / возврате на базу</label>
-          <label class="chk"><input type="checkbox" id="mR2Error" /> Тревожный R2-D2 при ошибке</label>
-          <div class="row">
-            <span class="sub">Громкость R2-D2:</span>
-            <input type="range" id="mR2Vol" min="0.1" max="1.5" step="0.05" value="0.9" />
-          </div>
-          <div class="row">
-            <button class="btn-sec btn-sm" onclick="testR2D2('start')">▶ Старт</button>
-            <button class="btn-sec btn-sm" onclick="testR2D2('finish')">▶ Финиш</button>
-            <button class="btn-sec btn-sm" onclick="testR2D2('error')">▶ Ошибка</button>
-          </div>
-          <hr style="border:none; border-top:1px solid var(--border); margin:12px 0;" />
-          <label class="chk"><input type="checkbox" id="mServerAudio" /> Воспроизводить через динамик сервера (Mac / Pi)</label>
-          <label class="chk"><input type="checkbox" id="mBrowserAudio" /> Воспроизводить в этом браузере (если открыт пульт)</label>
-          <button class="btn-primary btn-sm" onclick="saveMedia()">💾 Сохранить настройки R2-D2</button>
-        </div>
-
-        <!-- AMERICAN ROCK CARD -->
-        <div class="card">
-          <div class="card-hdr">
-            <strong>🎸 Американский рок во время уборки</strong>
-            <span class="badge badge-off" id="musicStateBadge">Стоп</span>
-          </div>
-          <label class="chk"><input type="checkbox" id="mMusicEnabled" /> Автоматически играть рок, пока робот пылесосит</label>
-
-          <div class="row">
-            <select id="mBackend" style="flex:1;" onchange="updateBackendView()">
-              <option value="spotify">Spotify Connect (24/7 с любого сервера)</option>
-              <option value="local">Свои MP3/WAV треки (динамик сервера / Pi)</option>
-              <option value="browser">Свои MP3/WAV треки (в этом браузере)</option>
-            </select>
-          </div>
-
-          <!-- SPOTIFY SECTION -->
-          <div id="secSpotify">
-            <div id="spNotCfg" class="code-hint" style="display:none;"></div>
-            <div class="row">
-              <span class="badge badge-off" id="spStatusBadge">Не подключён</span>
-              <a id="spLoginBtn" href="/api/spotify/login" style="text-decoration:none;">
-                <button class="btn-spotify btn-sm" type="button">Войти в Spotify</button>
-              </a>
-              <button class="btn-sec btn-sm" id="spDiscBtn" style="display:none;" onclick="spotifyDisconnect()">Выйти</button>
-              <button class="btn-sec btn-sm" onclick="loadSpotifyDevices()">⟳ Устройства</button>
-            </div>
-            <div class="row">
-              <select id="mSpDevice" style="flex:1;">
-                <option value="">Активное устройство Spotify Connect</option>
-              </select>
-            </div>
-            <div class="row">
-              <input type="text" id="mSpPlaylist" style="flex:1;" placeholder="Ссылка на плейлист Spotify (https://open.spotify.com/playlist/...)" />
-            </div>
-            <div class="row">
-              <button class="btn-sec btn-sm" onclick="setRockPreset('https://open.spotify.com/playlist/37i9dQZF1DXcF6B6QPhFDv')">Classic Rock</button>
-              <button class="btn-sec btn-sm" onclick="setRockPreset('https://open.spotify.com/playlist/37i9dQZF1DWXRqgorJj26U')">Rock Classics</button>
-              <button class="btn-sec btn-sm" onclick="setRockPreset('https://open.spotify.com/playlist/37i9dQZF1DX1rVvRgjX59F')">90s Rock Anthems</button>
-            </div>
-          </div>
-
-          <!-- LOCAL/BROWSER MP3 SECTION -->
-          <div id="secLocal" style="display:none;">
-            <div class="row">
-              <select id="mLocalTrack" style="flex:1;"></select>
-              <label class="btn-sec btn-sm" style="cursor:pointer;">
-                + Загрузить MP3/WAV
-                <input type="file" accept="audio/*" style="display:none;" onchange="uploadTrack(this)" />
-              </label>
-            </div>
-            <div class="row">
-              <span class="sub">Громкость рока:</span>
-              <input type="range" id="mMusicVol" min="0.05" max="1.2" step="0.05" value="0.55" />
-            </div>
-            <div class="list" id="tracksList"></div>
-          </div>
-
-          <div id="mediaErrBox" class="alert-warn" style="display:none;"></div>
-
-          <div class="row" style="margin-top:10px;">
-            <button class="btn-primary btn-sm" onclick="saveMedia()">💾 Сохранить</button>
-            <button class="btn-spotify btn-sm" onclick="musicAction('start')">▶ Проверить рок</button>
-            <button class="btn-sec btn-sm" onclick="musicAction('stop')">⏹ Стоп</button>
-          </div>
-        </div>
+      <details class="drawer">
+        <summary>Проверить звуки R2-D2 (11 ситуаций)</summary>
+        <div class="drawer-body">
+          <div class="r2-grid" id="r2CatalogList"></div>
         </div>
       </details>
+    </section>
 
-      <!-- NOTIFICATIONS -->
-      <div class="card card-sp">
-        <div class="card-hdr"><strong>🔔 Уведомления при ошибке / отвале (Telegram)</strong></div>
-        <form class="row" onsubmit="event.preventDefault();saveNotif();">
-          <label class="chk" style="margin:0;"><input type="checkbox" id="nTgEn" /> Telegram</label>
-          <input type="password" id="nTgTok" placeholder="Bot Token" autocomplete="off" style="flex:1; min-width:170px;" />
-          <input type="text" id="nTgChat" placeholder="Chat ID" style="width:130px;" />
-          <label class="chk" style="margin:0;"><input type="checkbox" id="nMacEn" /> macOS</label>
-          <button class="btn-sec btn-sm" type="submit">Сохранить</button>
-          <button class="btn-sec btn-sm" type="button" onclick="testNotif()">Тест</button>
-        </form>
+    <!-- TAB 4: SCHEDULE & EVENTS -->
+    <section class="panel" id="p-schedule">
+      <div class="card">
+        <div class="card-hdr">
+          <div class="card-title">График уборки</div>
+        </div>
+        <div class="row">
+          <input type="time" id="schedTime" value="11:00" style="flex:1;" />
+          <select id="schedSuction" style="flex:1;">
+            <option value="">Мощность: текущая</option>
+            <option value="gentle">Тихо</option>
+            <option value="normal">Норма</option>
+            <option value="strong">Турбо</option>
+          </select>
+        </div>
+        <div class="days" id="daysWrap"></div>
+        <button class="btn-primary" style="width:100%; margin-bottom:14px;" onclick="addSchedule()">Добавить график</button>
+        <div class="list" id="schedList"></div>
       </div>
+
+      <details class="drawer">
+        <summary>Журнал событий <span class="mono sub" id="updTime"></span></summary>
+        <div class="drawer-body">
+          <div class="events" id="eventsList"></div>
+        </div>
+      </details>
     </section>
   </div>
 
-  <audio id="browserMusicEl" loop></audio>
   <div class="toast" id="toast"></div>
 
   <script>
     const DAYS = [["mon","Пн"],["tue","Вт"],["wed","Ср"],["thu","Чт"],["fri","Пт"],["sat","Сб"],["sun","Вс"]];
+    const SUCTION_RU = { gentle: "Тихо", quiet: "Тихо", normal: "Норма", strong: "Турбо", closed: "Выкл" };
+    const CISTERN_RU = { low: "Мин", middle: "Сред", high: "Макс", closed: "Выкл" };
+
     let selDays = new Set(["mon","tue","wed","thu","fri","sat","sun"]);
     let state = null;
-    let mediaHydrated = false;
+    let activeDevId = null;
+    let danceOpen = false;
+    let dancePreset = "tesla_show";
+    let danceLoops = 2;
+    let dancePackId = "__current__";
+    let danceDockAfter = false;
+    let vpMode = "__random_dj__";
+    let vpHydrated = false;
+    let unjamHydrated = false;
     let notifHydrated = false;
 
     function escHtml(s) {
@@ -494,11 +563,17 @@
       t.textContent = msg;
       t.classList.add("show");
       clearTimeout(t._tm);
-      t._tm = setTimeout(() => t.classList.remove("show"), 3800);
+      t._tm = setTimeout(() => t.classList.remove("show"), 3400);
+    }
+
+    function currentDev() {
+      const devs = (state && state.devices) || [];
+      if (!devs.length) return null;
+      return devs.find(d => d.id === activeDevId) || devs[0];
     }
 
     function openTab(name) {
-      ["control","map","schedule","media"].forEach(n => {
+      ["control","map","media","schedule"].forEach(n => {
         document.getElementById("p-" + n).classList.toggle("active", n === name);
         document.getElementById("tb-" + n).classList.toggle("active", n === name);
       });
@@ -513,118 +588,231 @@
     }
     function toggleDay(k) { selDays.has(k) ? selDays.delete(k) : selDays.add(k); renderDays(); }
 
-    function battCol(v) { return v == null ? "#64748b" : v <= 15 ? "#ef4444" : v <= 40 ? "#f59e0b" : "#22c55e"; }
+    function battCol(v) {
+      return v == null ? "#525866" : v <= 15 ? "#e5484d" : v <= 35 ? "#f5a524" : "#29c76f";
+    }
 
-    function renderDevices(devs) {
-      const sorted = [...devs].sort((a,b) => Number(b.online) - Number(a.online));
-      document.getElementById("devicesGrid").innerHTML = sorted.map(d => {
-        const cap = d.capabilities || {};
-        const batt = d.battery != null ? d.battery : "—";
-        const pct = typeof d.battery === "number" ? Math.max(0, Math.min(100, d.battery)) : 0;
-        const idJs = escJs(d.id);
-        const nameHtml = escHtml(d.name);
-        const nameJs = escJs(d.name);
-        const faultHtml = d.faults && d.faults.length
-          ? `<div class="alert-err"><b>Ошибка:</b> ${d.faults.map(f => escHtml(f.text)).join("; ")}</div>`
-          : "";
-        const offHtml = !d.online
-          ? `<div class="alert-warn">Нет связи. Проверь питание/зарядку или нажми «Скан сети».</div>`
-          : "";
-        const sucHtml = cap.suction_options && cap.suction_options.length
-          ? `<div class="seg"><span class="seg-lbl">Мощность:</span>${cap.suction_options.map(o =>
-              `<button class="seg-b ${d.suction===o?"active":""}" ${!d.online?"disabled":""} onclick="act('${idJs}','suction','${escJs(o)}')">${escHtml(o)}</button>`
-            ).join("")}</div>` : "";
-        const cisHtml = cap.cistern_options && cap.cistern_options.length
-          ? `<div class="seg"><span class="seg-lbl">Вода:</span>${cap.cistern_options.map(o =>
-              `<button class="seg-b ${d.cistern===o?"active":""}" ${!d.online?"disabled":""} onclick="act('${idJs}','cistern','${escJs(o)}')">${escHtml(o)}</button>`
-            ).join("")}</div>` : "";
-        const volHtml = cap.has_volume
-          ? `<div class="seg"><span class="seg-lbl">Динамик:</span>${[0, 50, 80, 100].map(v =>
-              `<button class="seg-b ${d.volume_set===v?"active":""}" ${!d.online?"disabled":""} onclick="act('${idJs}','volume',${v})">${v}%</button>`
-            ).join("")}</div>` : "";
-        const dirHtml = cap.has_direction_control
-          ? `<div class="seg"><span class="seg-lbl">Манёвр:</span>
-              <button class="seg-b" ${!d.online?"disabled":""} onclick="act('${idJs}','direction','backward')">↩ Назад</button>
-              <button class="seg-b" ${!d.online?"disabled":""} onclick="act('${idJs}','direction','turn_left')">⟲ Влево</button>
-              <button class="seg-b" ${!d.online?"disabled":""} onclick="act('${idJs}','direction','turn_right')">⟳ Вправо</button>
-              <button class="seg-b" ${!d.online?"disabled":""} onclick="act('${idJs}','direction','stop')">⏹ Стоп</button>
-            </div>` : "";
-        const vpInfo = (cap.has_voice_data && state && state.voicepack)
-          ? (() => {
-              const vp = state.voicepack;
-              const cur = (vp.packs || []).find(p => p.id === vp.last_pack_id);
-              const label = cur
-                ? cur.name
-                : (vp.selected_pack_id === "__random_dj__"
-                    ? "Рандомайзер DJ"
-                    : (vp.selected_pack_id === "__rotate__" ? "Авто-ротация треков" : vp.selected_pack_id));
-              const modeSuffix = vp.selected_pack_id === "__random_dj__"
-                ? " • 🔀 DJ нон-стоп"
-                : (vp.selected_pack_id === "__rotate__" ? " • 🔄 авто-смена" : "");
-              return `<div class="sub" style="margin-top:8px;">🎵 В динамике: <strong style="color:var(--text);">${escHtml(label)}</strong>${modeSuffix}</div>`;
-            })()
-          : "";
+    function cleanTrackName(name) {
+      return String(name || "").replace(/^R2-D2\s*\+\s*/i, "");
+    }
 
-        return `
-          <div class="card ${d.online ? "online" : ""}">
-            <div class="card-hdr">
-              <div>
-                <div class="dev-title">${nameHtml}</div>
-                <div class="dev-meta">${escHtml(d.ip || "—")} • ${escHtml((d.transport || "").toUpperCase())} • v${escHtml(d.version)}</div>
-              </div>
-              <span class="badge ${d.online ? "badge-on" : "badge-off"}">${d.online ? "ONLINE" : "OFFLINE"}</span>
-            </div>
-            <div class="stats">
-              <div class="stat">
-                <div class="stat-k">Статус</div>
-                <div class="stat-v">${escHtml(d.status_ru)}</div>
-              </div>
-              <div class="stat">
-                <div class="stat-k">Батарея</div>
-                <div class="stat-v">${escHtml(batt)}${typeof d.battery === "number" ? "%" : ""}</div>
-                <div class="bar"><div class="bar-fill" style="width:${pct}%;background:${battCol(d.battery)};"></div></div>
-              </div>
-            </div>
-            ${faultHtml}${offHtml}
-            <div class="actions">
-              <button class="btn-primary span-2" ${!d.online?"disabled":""} onclick="act('${idJs}','start')">▶ Убрать</button>
-              <button class="btn-sec" ${!d.online?"disabled":""} onclick="act('${idJs}','pause')">⏸ Пауза</button>
-              <button class="btn-sec" ${!d.online?"disabled":""} onclick="act('${idJs}','dock')">⌂ На базу</button>
-              <button class="btn-sec" ${!d.online?"disabled":""} onclick="act('${idJs}','seek')">♪ Найти</button>
-              ${cap.has_seek && cap.has_voice_data ? `<button class="btn-danger" ${!d.online?"disabled":""} onclick="act('${idJs}','silence')">🔇 Стоп музыка</button>` : (cap.has_dust_collection ? `<button class="btn-sec" ${!d.online?"disabled":""} onclick="act('${idJs}','empty_dust')">💨 Пыль в базу</button>` : `<button class="btn-sec" onclick="act('${idJs}','refresh')">⟳ Обновить</button>`)}
-              ${cap.has_direction_control ? `<button class="btn-warn span-2" ${!d.online?"disabled":""} onclick="act('${idJs}','unjam')">↩ Вытащить (отъехать назад + разворот)</button>` : ""}
-              ${cap.has_reset_map ? `<button class="btn-sec span-2" ${!d.online?"disabled":""} onclick="confirmResetMap('${idJs}','${nameJs}')">🗺️ Сбросить старую карту (после переноса базы)</button>` : ""}
-            </div>
-            ${sucHtml}${cisHtml}${volHtml}${dirHtml}${vpInfo}
-          </div>`;
-      }).join("");
-
-      const sel = document.getElementById("schedDev");
-      if (sel.options.length === 0) {
-        sel.innerHTML = sorted.map(d => `<option value="${escHtml(d.id)}">${escHtml(d.name)}</option>`).join("");
+    function renderControl(devs) {
+      const wrap = document.getElementById("deviceMain");
+      const extraRow = document.getElementById("extraActionsRow");
+      const d = currentDev();
+      if (!d) {
+        wrap.innerHTML = `<div class="card"><div class="sub">Роботы не найдены. Нажми «Обновить» сверху.</div></div>`;
+        return;
       }
-      const mSel = document.getElementById("mapDev");
-      if (mSel && mSel.options.length === 0 && sorted.length > 0) {
-        mSel.innerHTML = sorted.map(d => `<option value="${escHtml(d.id)}">${escHtml(d.name)}</option>`).join("");
-        if (!currentMap) loadMapForSelected();
+
+      const cap = d.capabilities || {};
+      const idJs = escJs(d.id);
+      const nameJs = escJs(d.name);
+      const batt = d.battery != null ? d.battery : "—";
+      const pct = typeof d.battery === "number" ? Math.max(0, Math.min(100, d.battery)) : 0;
+      const dance = (state && state.dance) || {};
+      const isDancing = !!(dance.active && dance.device_id === d.id);
+      const presets = (state && state.dance_presets) || [];
+      const vp = (state && state.voicepack) || {};
+      const packs = vp.packs || [];
+      const curPack = packs.find(p => p.id === vp.last_pack_id);
+      const trackLabel = curPack
+        ? cleanTrackName(curPack.name)
+        : (vp.selected_pack_id === "__random_dj__" ? "Случайный трек" : "Не выбран");
+
+      const statusText = isDancing
+        ? `Танцует • ${dance.step_label || dance.preset_name || "шоу"}`
+        : (d.online ? d.status_ru : "Нет связи");
+
+      const discClass = isDancing ? "dancing" : (d.is_cleaning ? "cleaning" : "");
+      const ledColor = !d.online ? "#525866" : (isDancing ? "#ff5c28" : (d.is_cleaning ? "#ff5c28" : "#29c76f"));
+
+      const faultHtml = d.faults && d.faults.length
+        ? `<div class="alert-err"><strong>Ошибка:</strong> ${d.faults.map(f => escHtml(f.text)).join("; ")}</div>`
+        : "";
+      const offHtml = !d.online
+        ? `<div class="alert-warn">Нет связи с роботом. Проверь зарядку или нажми «Обновить».</div>`
+        : "";
+
+      const primaryBtn = d.is_cleaning
+        ? `<button class="btn-primary btn-hero span-2" ${!d.online?"disabled":""} onclick="act('${idJs}','pause')">Пауза</button>`
+        : `<button class="btn-primary btn-hero span-2" ${!d.online?"disabled":""} onclick="act('${idJs}','start')">Убрать</button>`;
+
+      const danceToggleBtn = cap.has_direction_control
+        ? (isDancing
+            ? `<button class="btn-danger btn-hero span-2" onclick="stopDance('${idJs}')">Стоп танец</button>`
+            : `<button class="btn-sec span-2" ${!d.online?"disabled":""} onclick="toggleDancePanel()">Танец под музыку ${danceOpen ? "▴" : "▾"}</button>`)
+        : "";
+
+      let dancePanelHtml = "";
+      if (cap.has_direction_control && (danceOpen || isDancing)) {
+        if (isDancing) {
+          const prog = Math.max(4, Math.min(100, Number(dance.progress_pct || 0)));
+          dancePanelHtml = `
+            <div class="dance-panel live">
+              <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
+                <strong style="font-family:var(--font-display); font-size:14.5px;">${escHtml(dance.preset_name || "Танец")}</strong>
+                <span class="badge badge-accent">${prog}%</span>
+              </div>
+              <div class="sub" style="margin-top:4px;">${escHtml(dance.step_label || "Выполняется...")}</div>
+              <div class="dance-bar"><div class="dance-bar-fill" style="width:${prog}%;"></div></div>
+            </div>`;
+        } else {
+          const presetBtns = presets.map(p =>
+            `<button class="preset-btn ${dancePreset===p.id?"active":""}" onclick="selectDancePreset('${escJs(p.id)}')">${escHtml(p.name)}</button>`
+          ).join("");
+          const curPresetObj = presets.find(p => p.id === dancePreset);
+          const musicPacks = packs.filter(p => p.has_music !== false);
+          const packOpts =
+            `<option value="__current__" ${dancePackId==="__current__"?"selected":""}>Трек в роботе (${escHtml(trackLabel)})</option>` +
+            `<option value="__random_dj__" ${dancePackId==="__random_dj__"?"selected":""}>Случайный трек</option>` +
+            musicPacks.map(p => `<option value="${escHtml(p.id)}" ${dancePackId===p.id?"selected":""}>${escHtml(cleanTrackName(p.name))}</option>`).join("");
+          dancePanelHtml = `
+            <div class="dance-panel">
+              <div class="preset-grid">${presetBtns}</div>
+              ${curPresetObj ? `<div class="sub" style="margin-bottom:10px;">${escHtml(curPresetObj.desc)}</div>` : ""}
+              <div class="row">
+                <select style="flex:1;" onchange="dancePackId=this.value">${packOpts}</select>
+                <select style="width:94px;" onchange="danceLoops=parseInt(this.value,10)||2">
+                  <option value="1" ${danceLoops===1?"selected":""}>1 цикл</option>
+                  <option value="2" ${danceLoops===2?"selected":""}>2 цикла</option>
+                  <option value="3" ${danceLoops===3?"selected":""}>3 цикла</option>
+                </select>
+              </div>
+              <div class="row" style="justify-content:space-between;">
+                <label class="chk"><input type="checkbox" ${danceDockAfter?"checked":""} onchange="danceDockAfter=this.checked" /> На базу после танца</label>
+                <button class="btn-primary btn-sm" ${!d.online?"disabled":""} onclick="startDance('${idJs}')">Запустить шоу</button>
+              </div>
+            </div>`;
+        }
       }
+
+      const sucRow = cap.suction_options && cap.suction_options.length
+        ? `<div class="ctrl-row"><span class="ctrl-lbl">Мощность</span><div class="seg-group">${cap.suction_options.map(o =>
+            `<button class="seg-b ${d.suction===o?"active":""}" ${!d.online?"disabled":""} onclick="act('${idJs}','suction','${escJs(o)}')">${escHtml(SUCTION_RU[o] || o)}</button>`
+          ).join("")}</div></div>` : "";
+      const cisRow = cap.cistern_options && cap.cistern_options.length
+        ? `<div class="ctrl-row"><span class="ctrl-lbl">Вода</span><div class="seg-group">${cap.cistern_options.map(o =>
+            `<button class="seg-b ${d.cistern===o?"active":""}" ${!d.online?"disabled":""} onclick="act('${idJs}','cistern','${escJs(o)}')">${escHtml(CISTERN_RU[o] || o)}</button>`
+          ).join("")}</div></div>` : "";
+      const volRow = cap.has_volume
+        ? `<div class="ctrl-row"><span class="ctrl-lbl">Звук</span><div class="seg-group">${[0, 50, 80, 100].map(v =>
+            `<button class="seg-b ${d.volume_set===v?"active":""}" ${!d.online?"disabled":""} onclick="act('${idJs}','volume',${v})">${v}%</button>`
+          ).join("")}</div></div>` : "";
+
+      const nowPlaying = cap.has_voice_data
+        ? `<div class="now-playing">
+            <div class="np-text">
+              <div class="sub">В динамике</div>
+              <div class="np-title">${escHtml(trackLabel)}</div>
+            </div>
+            <button class="btn-sec btn-sm" onclick="openTab('media')">Треки</button>
+          </div>` : "";
+
+      wrap.innerHTML = `
+        <div class="card">
+          <div class="hero">
+            <div class="disc-wrap ${discClass}">
+              <svg class="disc-svg" viewBox="0 0 72 72" aria-hidden="true">
+                <circle class="pulse-ring" cx="36" cy="36" r="34" fill="none" stroke="${ledColor}" stroke-opacity="0.28" stroke-width="1.5"/>
+                <circle cx="36" cy="36" r="29" fill="#202329" stroke="#343944" stroke-width="1.5"/>
+                <g class="turret-ring">
+                  <circle cx="36" cy="36" r="11" fill="#17191d" stroke="${ledColor}" stroke-width="1.8" stroke-dasharray="46 18"/>
+                  <circle cx="36" cy="25" r="2" fill="${ledColor}"/>
+                </g>
+                <circle cx="36" cy="36" r="4" fill="${ledColor}"/>
+              </svg>
+            </div>
+            <div class="hero-info">
+              <div class="hero-top">
+                <div class="dev-name">${escHtml(d.name)}</div>
+                <div class="batt-readout">${escHtml(batt)}${typeof d.battery === "number" ? "%" : ""}</div>
+              </div>
+              <div class="hero-status ${d.is_cleaning || isDancing ? "active" : ""}">${escHtml(statusText)}</div>
+              <div class="batt-bar"><div class="batt-fill" style="width:${pct}%; background:${battCol(d.battery)};"></div></div>
+            </div>
+          </div>
+
+          ${faultHtml}${offHtml}
+
+          <div class="deck">
+            ${primaryBtn}
+            <button class="btn-sec" ${!d.online?"disabled":""} onclick="act('${idJs}','dock')">На базу</button>
+            ${cap.has_seek && cap.has_voice_data
+              ? `<button class="btn-danger" ${!d.online?"disabled":""} onclick="act('${idJs}','silence')">Стоп звук</button>`
+              : `<button class="btn-sec" ${!d.online?"disabled":""} onclick="act('${idJs}','seek')">Найти</button>`}
+            ${danceToggleBtn}
+          </div>
+
+          ${dancePanelHtml}
+
+          <div class="ctrl-rows">${sucRow}${cisRow}${volRow}</div>
+          ${nowPlaying}
+        </div>`;
+
+      // Secondary / rare actions inside collapsed "Ещё" drawer
+      const extras = [];
+      if (cap.has_direction_control) {
+        extras.push(`<button class="btn-sec btn-sm" ${!d.online?"disabled":""} onclick="act('${idJs}','unjam')">Вытащить (реверс)</button>`);
+      }
+      if (cap.has_seek) {
+        extras.push(`<button class="btn-sec btn-sm" ${!d.online?"disabled":""} onclick="act('${idJs}','seek')">Подать сигнал</button>`);
+      }
+      if (cap.has_dust_collection) {
+        extras.push(`<button class="btn-sec btn-sm" ${!d.online?"disabled":""} onclick="act('${idJs}','empty_dust')">Выгрузить пыль</button>`);
+      }
+      if (cap.has_reset_map) {
+        extras.push(`<button class="btn-danger btn-sm" ${!d.online?"disabled":""} onclick="confirmResetMap('${idJs}','${nameJs}')">Сбросить карту</button>`);
+      }
+      extraRow.innerHTML = extras.join("");
+    }
+
+    function toggleDancePanel() {
+      danceOpen = !danceOpen;
+      if (state) renderControl(state.devices);
+    }
+    function selectDancePreset(id) {
+      dancePreset = id;
+      if (state) renderControl(state.devices);
+    }
+    async function startDance(devId) {
+      toast("Запускаю танец...");
+      const res = await apiFetch(`/api/devices/${devId}/dance/start`, {
+        method: "POST",
+        headers: {"Content-Type":"application/json"},
+        body: JSON.stringify({
+          preset: dancePreset,
+          with_music: true,
+          pack_id: dancePackId,
+          loops: danceLoops,
+          return_to_dock: danceDockAfter
+        })
+      });
+      const d = await res.json();
+      toast(d.ok ? (d.message || "Танцует!") : ("Ошибка: " + (d.error || d.detail || "сбой")));
+      await refreshState();
+    }
+    async function stopDance(devId) {
+      const res = await apiFetch(`/api/devices/${devId}/dance/stop`, { method: "POST" });
+      const d = await res.json();
+      toast(d.ok ? "Танец остановлен" : ("Ошибка: " + (d.error || "сбой")));
+      await refreshState();
     }
 
     function renderSchedules(scheds, devs) {
-      const names = Object.fromEntries(devs.map(d => [d.id, d.name]));
       const dRu = Object.fromEntries(DAYS);
       const wrap = document.getElementById("schedList");
       if (!scheds.length) {
-        wrap.innerHTML = `<div class="sub">Графиков пока нет — добавь выше.</div>`;
+        wrap.innerHTML = `<div class="sub">Расписаний пока нет.</div>`;
         return;
       }
       wrap.innerHTML = scheds.map(s => `
         <div class="item">
-          <div>
-            <div><strong>${escHtml(s.time)}</strong> — ${escHtml(names[s.device_id] || s.device_id)} ${s.suction ? `(${escHtml(s.suction)})` : ""}</div>
-            <div class="sub">${(s.days||[]).map(x => escHtml(dRu[x]||x)).join(", ")} ${s.next_run ? "• след.: " + escHtml(String(s.next_run).replace("T"," ")) : "• выключено"}</div>
+          <div class="item-main">
+            <div class="item-title mono">${escHtml(s.time)}${s.suction ? ` • ${escHtml(SUCTION_RU[s.suction] || s.suction)}` : ""}</div>
+            <div class="sub">${(s.days||[]).map(x => escHtml(dRu[x]||x)).join(", ")}${s.next_run ? " • след. " + escHtml(String(s.next_run).slice(5, 16).replace("T"," ")) : " • выкл"}</div>
           </div>
-          <div style="display:flex;gap:6px;">
+          <div style="display:flex; gap:6px;">
             <button class="btn-sec btn-sm" onclick="toggleSched('${escJs(s.id)}', ${!s.enabled})">${s.enabled ? "Выкл" : "Вкл"}</button>
             <button class="btn-danger btn-sm" onclick="delSched('${escJs(s.id)}')">✕</button>
           </div>
@@ -634,102 +822,32 @@
     function renderEvents(evts) {
       const wrap = document.getElementById("eventsList");
       if (!evts.length) { wrap.innerHTML = `<div class="sub">Событий пока нет.</div>`; return; }
-      wrap.innerHTML = evts.map(e => {
+      wrap.innerHTML = evts.slice(0, 35).map(e => {
         const lvl = ["info","warn","error"].includes(e.level) ? e.level : "info";
         return `
-        <div class="evt ${lvl}">
-          <div class="evt-hdr"><strong>${escHtml(e.device_name)}</strong><span>${escHtml(String(e.ts || "").replace("T"," "))}</span></div>
-          <div>${escHtml(e.message)}</div>
-        </div>`;
+          <div class="evt ${lvl}">
+            <div class="evt-ts">${escHtml(String(e.ts || "").replace("T"," "))}</div>
+            <div>${escHtml(e.message)}</div>
+          </div>`;
       }).join("");
     }
 
-    function updateBackendView() {
-      const b = document.getElementById("mBackend").value;
-      document.getElementById("secSpotify").style.display = b === "spotify" ? "block" : "none";
-      document.getElementById("secLocal").style.display = b !== "spotify" ? "block" : "none";
-    }
-
-    function renderMedia(m, force = false) {
-      if (!m) return;
-      const badge = document.getElementById("musicStateBadge");
-      badge.className = "badge " + (m.music_playing ? "badge-sp" : "badge-off");
-      badge.textContent = m.music_playing ? ("▶ " + (m.current_track || "Играет")) : "Стоп";
-
-      const sp = m.spotify || {};
-      const spBadge = document.getElementById("spStatusBadge");
-      spBadge.className = "badge " + (sp.connected ? "badge-sp" : "badge-off");
-      spBadge.textContent = sp.connected ? "Spotify подключён" : "Не подключён";
-      document.getElementById("spLoginBtn").style.display = sp.configured && !sp.connected ? "inline-block" : "none";
-      document.getElementById("spDiscBtn").style.display = sp.connected ? "inline-flex" : "none";
-
-      const spHint = document.getElementById("spNotCfg");
-      if (!sp.configured) {
-        spHint.style.display = "block";
-        spHint.textContent =
-          "Чтобы включить логин в Spotify:\n" +
-          "1. Создай бесплатное приложение на https://developer.spotify.com/dashboard\n" +
-          "2. Добавь Redirect URI: " + (sp.redirect_uri || (location.origin + "/api/spotify/callback")) + "\n" +
-          "3. Пропиши SPOTIFY_CLIENT_ID и SPOTIFY_CLIENT_SECRET в .env и перезапусти сервер.";
-      } else {
-        spHint.style.display = "none";
-      }
-
-      const errBox = document.getElementById("mediaErrBox");
-      if (m.last_error) { errBox.style.display = "block"; errBox.textContent = m.last_error; }
-      else { errBox.style.display = "none"; }
-
-      if (mediaHydrated && !force) return;
-      mediaHydrated = true;
-      const c = m.config || {};
-      document.getElementById("mR2Enabled").checked = !!c.r2d2_enabled;
-      document.getElementById("mR2Start").checked = !!c.r2d2_on_start;
-      document.getElementById("mR2Finish").checked = !!c.r2d2_on_finish;
-      document.getElementById("mR2Error").checked = !!c.r2d2_on_error;
-      document.getElementById("mR2Vol").value = c.r2d2_volume ?? 0.9;
-      document.getElementById("mServerAudio").checked = !!c.server_audio_enabled;
-      document.getElementById("mBrowserAudio").checked = !!c.browser_audio_enabled;
-      document.getElementById("mMusicEnabled").checked = !!c.music_enabled;
-      document.getElementById("mBackend").value = c.music_backend || "spotify";
-      document.getElementById("mMusicVol").value = c.music_volume ?? 0.55;
-      document.getElementById("mSpPlaylist").value = c.spotify_playlist_url || "";
-      updateBackendView();
-
-      const files = m.music_files || [];
-      const sel = document.getElementById("mLocalTrack");
-      sel.innerHTML = `<option value="__shuffle__">🔀 Случайный рок-трек</option>` +
-        files.map(f => `<option value="${escHtml(f)}">${escHtml(f)}</option>`).join("");
-      sel.value = c.local_track || "__shuffle__";
-
-      document.getElementById("tracksList").innerHTML = files.map(f => `
-        <div class="item">
-          <span style="font-size:12.5px; word-break:break-all;">${escHtml(f)}</span>
-          <button class="btn-danger btn-sm" onclick="delTrack('${encodeURIComponent(f)}')">✕</button>
-        </div>`).join("");
-
-      if (sp.connected) loadSpotifyDevices(c.spotify_device_id);
-    }
-
-    let vpHydrated = false;
-    let unjamHydrated = false;
     function renderR2Catalog(cat) {
       const wrap = document.getElementById("r2CatalogList");
       if (!cat || !wrap || wrap.dataset.rendered) return;
       wrap.dataset.rendered = "1";
       wrap.innerHTML = Object.entries(cat).map(([k, desc]) => `
-        <div class="item">
-          <div>
-            <div><strong>${escHtml(k)}</strong></div>
-            <div class="sub">${escHtml(desc)}</div>
-          </div>
-          <button class="btn-sec btn-sm" onclick="previewR2Emotion('${escJs(k)}')">▶ Послушать</button>
-        </div>`).join("");
+        <button class="r2-chip" onclick="previewR2Emotion('${escJs(k)}')">
+          <strong style="font-size:13px; color:var(--text);">▶ ${escHtml(k)}</strong>
+          <span class="sub" style="font-size:11.5px; line-height:1.3;">${escHtml(desc.split("—")[0].trim())}</span>
+        </button>`).join("");
     }
     function previewR2Emotion(kind) {
       const a = new Audio("/api/media/r2d2/emotion/" + encodeURIComponent(kind) + ".wav");
       a.volume = 0.95;
       a.play().catch(() => toast("Не удалось воспроизвести"));
     }
+
     function renderUnjam(u) {
       if (!u || unjamHydrated) return;
       unjamHydrated = true;
@@ -749,41 +867,52 @@
       const res = await apiFetch("/api/unjam/settings", {
         method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(payload)
       });
-      if (res.ok) toast("Настройки авто-вытаскивания сохранены");
+      if (res.ok) toast("Настройки сохранены");
     }
-    function renderVoicePack(vp, devs, force = false) {
+
+    function updateVpModeUI() {
+      document.getElementById("vpm-random").classList.toggle("active", vpMode === "__random_dj__");
+      document.getElementById("vpm-rotate").classList.toggle("active", vpMode === "__rotate__");
+      document.getElementById("vpm-single").classList.toggle("active", vpMode !== "__random_dj__" && vpMode !== "__rotate__");
+    }
+    function setVpMode(mode) {
+      if (mode === "single") {
+        const vp = (state && state.voicepack) || {};
+        vpMode = vp.last_pack_id || ((vp.packs || [])[0] || {}).id || "__random_dj__";
+      } else {
+        vpMode = mode;
+      }
+      updateVpModeUI();
+      saveVoicePack(true);
+    }
+
+    function renderVoicePack(vp, force = false) {
       if (!vp) return;
       const packs = vp.packs || [];
       const curPack = packs.find(p => p.id === vp.last_pack_id);
       const badge = document.getElementById("vpActiveBadge");
       if (vp.flashing) {
         badge.className = "badge badge-warn";
-        badge.textContent = "⏳ Заливается в робота...";
+        badge.textContent = "Загрузка...";
       } else if (curPack) {
         badge.className = "badge badge-on";
-        badge.textContent = "В роботе: " + curPack.name;
+        badge.textContent = "В роботе";
       } else {
         badge.className = "badge badge-off";
-        badge.textContent = packs.length ? "Готов (" + packs.length + " треков)" : "Нет пакетов";
-      }
-
-      const devSel = document.getElementById("vpDevice");
-      const vpDevs = (devs || []).filter(d => (d.capabilities || {}).has_voice_data);
-      const devList = vpDevs.length ? vpDevs : (devs || []);
-      if (devSel.options.length !== devList.length) {
-        devSel.innerHTML = devList.map(d => `<option value="${escHtml(d.id)}">${escHtml(d.name)}${d.online ? "" : " (офлайн)"}</option>`).join("");
+        badge.textContent = packs.length + " треков";
       }
 
       document.getElementById("vpPacksList").innerHTML = packs.map(p => {
         const isCur = p.id === vp.last_pack_id;
-        const mb = p.size_bytes ? (p.size_bytes / 1024 / 1024).toFixed(2) + " МБ" : "";
+        const mb = p.size_bytes ? (p.size_bytes / 1024 / 1024).toFixed(1) + " МБ" : "";
+        const mins = p.duration_sec ? `${Math.floor(p.duration_sec / 60)}:${String(Math.round(p.duration_sec % 60)).padStart(2, "0")}` : "";
         return `
-          <div class="item">
-            <div>
-              <div><strong>${escHtml(p.name)}</strong> ${isCur ? '<span class="badge badge-on" style="margin-left:6px;">сейчас в роботе</span>' : ""}</div>
-              <div class="sub">${p.duration_sec ? escHtml(p.duration_sec) + " сек" : ""} ${mb ? "• " + mb : ""}</div>
+          <div class="item ${isCur ? "active-item" : ""}">
+            <div class="item-main">
+              <div class="item-title">${escHtml(cleanTrackName(p.name))}</div>
+              <div class="sub mono">${[mins, mb, isCur ? "активен" : ""].filter(Boolean).join(" • ")}</div>
             </div>
-            <button class="btn-sec btn-sm" ${vp.flashing ? "disabled" : ""} onclick="flashSpecificPack('${escJs(p.id)}')">⚡ Залить</button>
+            <button class="btn-sec btn-sm" ${vp.flashing ? "disabled" : ""} onclick="flashSpecificPack('${escJs(p.id)}')">Залить</button>
           </div>`;
       }).join("");
 
@@ -791,67 +920,84 @@
       vpHydrated = true;
       document.getElementById("vpEnabled").checked = vp.enabled !== false;
       document.getElementById("vpDjCont").checked = vp.dj_continuous !== false;
-      const sel = document.getElementById("vpSelect");
-      sel.innerHTML =
-        `<option value="__random_dj__">🔀 Рандомайзер DJ (случайные полные треки нон-стоп)</option>` +
-        `<option value="__rotate__">🔄 По очереди (все треки по кругу)</option>` +
-        packs.map(p => `<option value="${escHtml(p.id)}">${escHtml(p.name)}</option>`).join("");
-      sel.value = vp.selected_pack_id || "__random_dj__";
+      vpMode = vp.selected_pack_id || "__random_dj__";
+      updateVpModeUI();
       const vol = vp.robot_volume ?? 100;
       document.getElementById("vpVol").value = vol;
       document.getElementById("vpVolVal").textContent = vol + "%";
     }
 
-    async function saveVoicePack() {
+    async function saveVoicePack(silent = false) {
       const payload = {
         enabled: document.getElementById("vpEnabled").checked,
         dj_continuous: document.getElementById("vpDjCont").checked,
-        selected_pack_id: document.getElementById("vpSelect").value,
+        selected_pack_id: vpMode,
         robot_volume: parseInt(document.getElementById("vpVol").value, 10),
       };
       const res = await apiFetch("/api/voicepacks/settings", {
         method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(payload)
       });
-      if (res.ok) { toast("Настройки динамика пылесоса сохранены"); await refreshState(true); }
+      if (res.ok && !silent) toast("Настройки сохранены");
     }
 
     async function flashSpecificPack(packId, startAfter = false) {
-      const devId = document.getElementById("vpDevice").value;
-      if (!devId) return toast("Робот не выбран");
-      const btn1 = document.getElementById("vpFlashBtn");
-      const btn2 = document.getElementById("vpFlashStartBtn");
-      btn1.disabled = true; btn2.disabled = true;
-      toast("⏳ Заливаю трек в память пылесоса (~15–20 сек)...");
+      const dev = currentDev();
+      if (!dev) return toast("Робот не найден");
+      const btn = document.getElementById("vpFlashBtn");
+      if (btn) btn.disabled = true;
+      toast("Загружаю трек в робота (~15 сек)...");
       try {
         const res = await apiFetch("/api/voicepacks/flash", {
           method: "POST", headers: {"Content-Type": "application/json"},
-          body: JSON.stringify({device_id: devId, pack_id: packId, start_after: startAfter})
+          body: JSON.stringify({device_id: dev.id, pack_id: packId, start_after: startAfter})
         });
         const d = await res.json();
-        toast(d.ok ? (`✅ Залито: ${d.pack_name}` + (startAfter ? " — старт уборки!" : "")) : ("Ошибка: " + (d.error || d.detail || "сбой")));
+        toast(d.ok ? ("Загружено: " + cleanTrackName(d.pack_name)) : ("Ошибка: " + (d.error || d.detail || "сбой")));
         await refreshState(true);
       } finally {
-        btn1.disabled = false; btn2.disabled = false;
+        if (btn) btn.disabled = false;
       }
     }
 
     async function flashVoicePack(startAfter) {
-      await saveVoicePack();
-      await flashSpecificPack(document.getElementById("vpSelect").value, startAfter);
+      await saveVoicePack(true);
+      await flashSpecificPack(vpMode, startAfter);
     }
 
-    function applyState(data, forceMedia = false) {
+    function onGlobalDeviceChange() {
+      activeDevId = document.getElementById("globalDevSel").value;
+      if (state) renderControl(state.devices);
+      currentMap = null;
+      if (document.getElementById("p-map").classList.contains("active")) loadMapForSelected();
+    }
+
+    function applyState(data, force = false) {
       state = data;
-      document.getElementById("hdrSub").textContent = `Транспорт: ${data.transport_mode.toUpperCase()} • ${data.devices.filter(d=>d.online).length}/${data.devices.length} онлайн`;
-      document.getElementById("addrChip").textContent = data.server_ip ? `${data.server_ip}:${data.port}` : location.host;
-      document.getElementById("updTime").textContent = new Date().toLocaleTimeString();
-      renderDevices(data.devices);
-      renderSchedules(data.schedules, data.devices);
-      renderEvents(data.events);
-      renderVoicePack(data.voicepack, data.devices, forceMedia);
+      const devs = data.devices || [];
+      if (!activeDevId || !devs.some(d => d.id === activeDevId)) {
+        activeDevId = devs[0] ? devs[0].id : null;
+      }
+      const gSel = document.getElementById("globalDevSel");
+      if (devs.length > 1) {
+        gSel.style.display = "block";
+        if (gSel.options.length !== devs.length) {
+          gSel.innerHTML = devs.map(d => `<option value="${escHtml(d.id)}">${escHtml(d.name)}</option>`).join("");
+        }
+        gSel.value = activeDevId || "";
+      } else {
+        gSel.style.display = "none";
+      }
+
+      const d = currentDev();
+      document.getElementById("hdrMeta").textContent = d && d.online ? (d.ip || "online") : "офлайн";
+      document.getElementById("updTime").textContent = new Date().toLocaleTimeString().slice(0, 5);
+
+      renderControl(devs);
+      renderSchedules(data.schedules || [], devs);
+      renderEvents(data.events || []);
+      renderVoicePack(data.voicepack, force);
       renderR2Catalog(data.r2d2_catalog);
       renderUnjam(data.unjam);
-      renderMedia(data.media, forceMedia);
 
       if (!notifHydrated && data.notifications) {
         notifHydrated = true;
@@ -887,26 +1033,11 @@
       }
     }
 
-    async function refreshState(forceMedia = false) {
+    async function refreshState(force = false) {
       try {
         const res = await apiFetch("/api/state");
-        applyState(await res.json(), forceMedia);
+        applyState(await res.json(), force);
       } catch (e) {}
-    }
-
-    function handleAudioEvent(evt) {
-      const musicEl = document.getElementById("browserMusicEl");
-      if (evt.action === "r2d2" && evt.url) {
-        const a = new Audio(evt.url);
-        a.volume = Math.min(1, evt.volume ?? 0.9);
-        a.play().catch(() => {});
-      } else if (evt.action === "music_start" && evt.url) {
-        musicEl.src = evt.url;
-        musicEl.volume = Math.min(1, evt.volume ?? 0.55);
-        musicEl.play().catch(() => toast("Кликни по странице, чтобы браузер разрешил автозапуск звука"));
-      } else if (evt.action === "music_stop") {
-        musicEl.pause();
-      }
     }
 
     let activeWs = null;
@@ -930,13 +1061,11 @@
         try {
           const msg = JSON.parse(ev.data);
           if (msg.type === "state") applyState(msg.data, false);
-          if (msg.type === "audio") handleAudioEvent(msg);
         } catch (e) {}
       };
     }
 
     async function act(devId, action, value = null) {
-      toast("Отправляем команду...");
       const res = await apiFetch(`/api/devices/${devId}/action`, {
         method: "POST", headers: {"Content-Type":"application/json"},
         body: JSON.stringify({action, value})
@@ -947,31 +1076,34 @@
     }
 
     function confirmResetMap(devId, name) {
-      if (confirm(`Сбросить старую карту в ${name}?\n\nПосле сброса убедись, что робот стоит на новой базе, и запусти одну полную уборку от базы — он запомнит новое место станции.`)) {
+      if (confirm(`Сбросить сохранённую карту в ${name}? После этого запусти одну уборку с базы.`)) {
         act(devId, "reset_map");
       }
     }
 
     async function scanDevices() {
       const btn = document.getElementById("scanBtn");
-      btn.disabled = true; btn.textContent = "⟳ Сканирую...";
+      btn.disabled = true; btn.textContent = "Поиск...";
       try {
         const res = await apiFetch("/api/scan", {method: "POST"});
         const d = await res.json();
-        toast(`Найдено роботов: ${(d.matched||[]).length}`);
+        toast((d.matched || []).length ? "Робот найден" : "Робот не ответил");
         await refreshState();
-      } finally { btn.disabled = false; btn.textContent = "⟳ Скан сети"; }
+      } finally { btn.disabled = false; btn.textContent = "Обновить"; }
     }
 
     async function addSchedule() {
+      const dev = currentDev();
+      if (!dev) return toast("Робот не найден");
       const days = [...selDays];
       if (!days.length) return toast("Выбери хотя бы один день");
       const res = await apiFetch("/api/schedules", {
         method: "POST", headers: {"Content-Type":"application/json"},
         body: JSON.stringify({
-          device_id: document.getElementById("schedDev").value,
+          device_id: dev.id,
           time: document.getElementById("schedTime").value,
-          days, suction: document.getElementById("schedSuction").value
+          days,
+          suction: document.getElementById("schedSuction").value
         })
       });
       if (res.ok) { toast("График добавлен"); await refreshState(); }
@@ -983,83 +1115,6 @@
     async function delSched(id) {
       await apiFetch(`/api/schedules/${id}`, {method:"DELETE"});
       toast("График удалён"); await refreshState();
-    }
-
-    async function saveMedia() {
-      const payload = {
-        r2d2_enabled: document.getElementById("mR2Enabled").checked,
-        r2d2_on_start: document.getElementById("mR2Start").checked,
-        r2d2_on_finish: document.getElementById("mR2Finish").checked,
-        r2d2_on_error: document.getElementById("mR2Error").checked,
-        r2d2_volume: parseFloat(document.getElementById("mR2Vol").value),
-        server_audio_enabled: document.getElementById("mServerAudio").checked,
-        browser_audio_enabled: document.getElementById("mBrowserAudio").checked,
-        music_enabled: document.getElementById("mMusicEnabled").checked,
-        music_backend: document.getElementById("mBackend").value,
-        music_volume: parseFloat(document.getElementById("mMusicVol").value),
-        local_track: document.getElementById("mLocalTrack").value,
-        spotify_device_id: document.getElementById("mSpDevice").value,
-        spotify_playlist_url: document.getElementById("mSpPlaylist").value.trim(),
-      };
-      const res = await apiFetch("/api/media/settings", {
-        method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify(payload)
-      });
-      if (res.ok) toast("Медиа-настройки сохранены");
-    }
-
-    async function testR2D2(kind) {
-      await saveMedia();
-      await apiFetch(`/api/media/r2d2/${kind}`, {method:"POST"});
-      toast("R2-D2: " + kind);
-    }
-
-    async function musicAction(cmd) {
-      if (cmd === "start") await saveMedia();
-      const res = await apiFetch(`/api/media/music/${cmd}`, {method:"POST"});
-      const d = await res.json();
-      toast(d.ok ? (d.message || (cmd==="start" ? "Рок запущен!" : "Остановлено")) : ("Ошибка: " + d.error));
-      await refreshState();
-    }
-
-    function setRockPreset(url) {
-      document.getElementById("mSpPlaylist").value = url;
-      toast("Плейлист выбран — нажми «Сохранить»");
-    }
-
-    async function loadSpotifyDevices(selectedId = null) {
-      const res = await apiFetch("/api/spotify/devices");
-      const d = await res.json();
-      if (!d.ok) { toast(d.error || "Не удалось получить устройства Spotify"); return; }
-      const sel = document.getElementById("mSpDevice");
-      const cur = selectedId !== null ? selectedId : sel.value;
-      sel.innerHTML = `<option value="">Активное устройство Spotify Connect</option>` +
-        (d.devices || []).map(dev => `<option value="${escHtml(dev.id)}">${escHtml(dev.name)} (${escHtml(dev.type)})${dev.is_active ? " • активен" : ""}</option>`).join("");
-      sel.value = cur || "";
-      if (selectedId === null) toast(`Найдено устройств Spotify: ${(d.devices||[]).length}`);
-    }
-
-    async function spotifyDisconnect() {
-      await apiFetch("/api/spotify/disconnect", {method:"POST"});
-      toast("Spotify отключён");
-      await refreshState(true);
-    }
-
-    async function uploadTrack(input) {
-      if (!input.files || !input.files[0]) return;
-      const fd = new FormData();
-      fd.append("file", input.files[0]);
-      toast("Загружаю трек...");
-      const res = await apiFetch("/api/media/music/upload", {method:"POST", body:fd});
-      const d = await res.json();
-      toast(res.ok ? ("Трек загружен: " + d.filename) : ("Ошибка: " + (d.detail || "сбой")));
-      input.value = "";
-      await refreshState(true);
-    }
-
-    async function delTrack(fname) {
-      await apiFetch(`/api/media/music/${fname}`, {method:"DELETE"});
-      toast("Трек удалён");
-      await refreshState(true);
     }
 
     async function saveNotif() {
@@ -1076,10 +1131,10 @@
     }
     async function testNotif() {
       await apiFetch("/api/notifications/test", {method:"POST"});
-      toast("Тестовое уведомление отправлено");
+      toast("Тест отправлен");
     }
 
-    // ---------- Interactive Map & Local Zone Cleaning ----------
+    // ---------- Interactive Map ----------
     let currentMap = null;
     let mapGridBytes = null;
     let mapMode = "room";
@@ -1089,19 +1144,19 @@
     let spotTarget = null;
     let dragStart = null;
     let dragCurrent = null;
-    let mapTransform = { scale: 1, offX: 0, offY: 0 };
+    let mapTransform = { scale: 1, offX: 0, offY: 0, minX: 0, minY: 0 };
 
     function setMapMode(m) {
       mapMode = m;
       for (const k of ["room","zone","spot","nogo"]) {
         const b = document.getElementById("mm-" + k);
-        if (b) b.style.borderColor = (k === m) ? "var(--accent)" : "";
+        if (b) b.classList.toggle("active", k === m);
       }
       const hints = {
-        room: "Кликай по комнатам на карте (или по кнопкам ниже), затем нажми «Отправить робота».",
-        zone: "Протяни мышкой/пальцем прямоугольник на карте, чтобы задать зону уборки.",
-        spot: "Кликни в любую точку карты — робот поедет туда локально (Pin-and-Go).",
-        nogo: "Протяни прямоугольник запретной зоны (куда роботу заезжать нельзя)."
+        room: "Выбери комнаты на карте или кнопками ниже",
+        zone: "Протяни прямоугольник зоны уборки",
+        spot: "Кликни в точку, куда отправить робота",
+        nogo: "Протяни прямоугольник запретной зоны"
       };
       document.getElementById("mapStatusLine").textContent = hints[m] || "";
       drawMapCanvas();
@@ -1117,10 +1172,10 @@
     }
 
     async function loadMapForSelected() {
-      const devId = document.getElementById("mapDev").value;
-      if (!devId) return;
+      const dev = currentDev();
+      if (!dev) return;
       try {
-        const res = await apiFetch(`/api/map/${devId}`);
+        const res = await apiFetch(`/api/map/${dev.id}`);
         const d = await res.json();
         const hint = document.getElementById("mapSetupHint");
         if (!d.has_map) {
@@ -1128,12 +1183,8 @@
           mapGridBytes = null;
           hint.style.display = "block";
           hint.textContent = d.cloud_configured
-            ? "Карта ещё не кеширована — нажми «⟳ Скачать карту (1 раз)» сверху."
-            : "Чтобы 1 раз скачать карту квартиры из робота (дальше управление зонами на 100% локальное без Tuya):\n" +
-              "1. Создай бесплатный аккаунт на https://iot.tuya.com → Cloud → Create Cloud Project (Data Center: Western America).\n" +
-              "2. Включи API: IoT Core + Sweeping Robot Open Service.\n" +
-              "3. В Devices → Link Tuya App Account отсканируй QR-код из Smart Life.\n" +
-              "4. Скинь Access ID и Access Secret — пропишем в .env и выгрузим карту за 5 секунд!";
+            ? "Карта ещё не загружена — нажми «Обновить» справа сверху."
+            : "Добавь TUYA_CLOUD_CLIENT_ID и TUYA_CLOUD_SECRET в .env для разовой загрузки плана квартиры.";
           drawMapCanvas();
           return;
         }
@@ -1143,35 +1194,23 @@
         mapGridBytes = new Uint8Array(bin.length);
         for (let i = 0; i < bin.length; i++) mapGridBytes[i] = bin.charCodeAt(i);
         document.getElementById("mapStatusLine").textContent =
-          `Карта загружена: ${currentMap.width}×${currentMap.height} • комнат: ${(currentMap.rooms||[]).length} • 100% локальное управление DP 15`;
+          `Комнат: ${(currentMap.rooms || []).length} • нажми на комнату или выбери режим`;
         renderMapRoomChips();
         drawMapCanvas();
       } catch (e) {}
     }
 
     async function syncMap() {
-      const devId = document.getElementById("mapDev").value;
-      if (!devId) return;
+      const dev = currentDev();
+      if (!dev) return;
       const btn = document.getElementById("mapSyncBtn");
-      btn.disabled = true; btn.textContent = "⏳ Скачиваю...";
+      btn.disabled = true; btn.textContent = "Загрузка...";
       try {
-        const res = await apiFetch(`/api/map/${devId}/sync`, {method: "POST"});
+        const res = await apiFetch(`/api/map/${dev.id}/sync`, {method: "POST"});
         const d = await res.json();
-        if (d.ok) { toast("🗺️ Карта квартиры загружена и сохранена локально!"); await loadMapForSelected(); }
-        else { toast("Ошибка: " + (d.error || "не удалось скачать карту")); }
-      } finally { btn.disabled = false; btn.textContent = "⟳ Скачать карту (1 раз)"; }
-    }
-
-    async function importMapFile(input) {
-      if (!input.files || !input.files[0]) return;
-      const devId = document.getElementById("mapDev").value;
-      const fd = new FormData();
-      fd.append("file", input.files[0]);
-      const res = await apiFetch(`/api/map/${devId}/import`, {method: "POST", body: fd});
-      const d = await res.json();
-      toast(res.ok ? "🗺️ Карта импортирована!" : ("Ошибка: " + (d.detail || "неверный формат")));
-      input.value = "";
-      if (res.ok) await loadMapForSelected();
+        if (d.ok) { toast("Карта обновлена"); await loadMapForSelected(); }
+        else { toast("Ошибка: " + (d.error || "не удалось загрузить")); }
+      } finally { btn.disabled = false; btn.textContent = "Обновить"; }
     }
 
     function renderMapRoomChips() {
@@ -1179,10 +1218,33 @@
       if (!currentMap || !currentMap.rooms || !currentMap.rooms.length) { wrap.innerHTML = ""; return; }
       wrap.innerHTML = currentMap.rooms.map(r => {
         const sel = selectedRooms.has(r.id);
-        const safeCol = /^#[0-9a-fA-F]{3,8}$/.test(r.color || "") ? r.color : "#3b82f6";
-        return `<button class="seg-b ${sel?"active":""}" style="border-left:4px solid ${safeCol};" onclick="toggleRoom(${Number(r.id)})">${escHtml(r.name)}</button>`;
+        const safeCol = /^#[0-9a-fA-F]{3,8}$/.test(r.color || "") ? r.color : "#ff5c28";
+        return `
+          <div class="room-chip-wrap ${sel ? "selected" : ""}">
+            <button class="room-chip-btn" style="border-left:4px solid ${safeCol};" onclick="toggleRoom(${Number(r.id)})">${escHtml(r.name)}</button>
+            <button class="room-edit-btn" title="Переименовать" onclick="renameRoom(${Number(r.id)}, '${escJs(r.name)}')">✎</button>
+          </div>`;
       }).join("");
     }
+
+    async function renameRoom(rid, oldName) {
+      const dev = currentDev();
+      if (!dev) return;
+      const next = prompt("Название комнаты:", oldName);
+      if (!next || !next.trim() || next.trim() === oldName) return;
+      const names = {};
+      names[String(rid)] = next.trim();
+      const res = await apiFetch(`/api/map/${dev.id}/room_names`, {
+        method: "POST",
+        headers: {"Content-Type": "application/json"},
+        body: JSON.stringify({ names })
+      });
+      if (res.ok) {
+        toast("Комната переименована");
+        await loadMapForSelected();
+      }
+    }
+
     function toggleRoom(rid) {
       selectedRooms.has(rid) ? selectedRooms.delete(rid) : selectedRooms.add(rid);
       renderMapRoomChips();
@@ -1203,19 +1265,18 @@
       const cv = document.getElementById("mapCanvas");
       if (!cv) return;
       const ctx = cv.getContext("2d");
-      ctx.fillStyle = "#090d14";
+      ctx.fillStyle = "#0b0c0e";
       ctx.fillRect(0, 0, cv.width, cv.height);
 
       if (!currentMap || !mapGridBytes) {
-        ctx.fillStyle = "#64748b";
-        ctx.font = "15px -apple-system, sans-serif";
+        ctx.fillStyle = "#6b7280";
+        ctx.font = "14px -apple-system, sans-serif";
         ctx.textAlign = "center";
-        ctx.fillText("Нет кешированной карты — скачай карту 1 раз или импортируй .bin", cv.width / 2, cv.height / 2);
+        ctx.fillText("Нажми «Обновить», чтобы загрузить план квартиры", cv.width / 2, cv.height / 2);
         return;
       }
 
       const w = currentMap.width, h = currentMap.height;
-      // Auto-crop to apartment bounding box so floorplan fills the canvas cleanly!
       let minX = w, minY = h, maxX = 0, maxY = 0;
       for (let y = 0; y < h; y++) {
         for (let x = 0; x < w; x++) {
@@ -1236,7 +1297,7 @@
       const bw = maxX - minX + 1;
       const bh = maxY - minY + 1;
 
-      const pad = 18;
+      const pad = 20;
       const scale = Math.min((cv.width - pad * 2) / bw, (cv.height - pad * 2) / bh);
       const offX = (cv.width - bw * scale) / 2;
       const offY = (cv.height - bh * scale) / 2;
@@ -1254,7 +1315,7 @@
       function hexRgb(hex, dim) {
         const safe = /^#[0-9a-fA-F]{6}$/.test(hex || "") ? hex : "#3b82f6";
         const v = parseInt(safe.slice(1), 16);
-        const f = dim ? 0.45 : 0.92;
+        const f = dim ? 0.38 : 0.88;
         return [((v >> 16) & 255) * f, ((v >> 8) & 255) * f, (v & 255) * f];
       }
 
@@ -1264,14 +1325,14 @@
           const cell = mapGridBytes[y * w + x];
           const p = ((y - minY) * bw + (x - minX)) * 4;
           if (cell === 0) { d[p+3] = 0; continue; }
-          if (cell === 1) { d[p]=226; d[p+1]=232; d[p+2]=240; d[p+3]=255; continue; }
-          if (cell === 2) { d[p]=245; d[p+1]=158; d[p+2]=11; d[p+3]=200; continue; }
+          if (cell === 1) { d[p]=229; d[p+1]=231; d[p+2]=235; d[p+3]=255; continue; }
+          if (cell === 2) { d[p]=245; d[p+1]=165; d[p+2]=36; d[p+3]=200; continue; }
           const rid = cell - 10;
           if (!roomSum[rid]) roomSum[rid] = { sx: 0, sy: 0, n: 0 };
           roomSum[rid].sx += x; roomSum[rid].sy += y; roomSum[rid].n += 1;
           const col = roomColors[rid] || "#3b82f6";
           const [r, g, b] = hexRgb(col, selectedRooms.size > 0 && !selectedRooms.has(rid));
-          d[p]=r; d[p+1]=g; d[p+2]=b; d[p+3]=235;
+          d[p]=r; d[p+1]=g; d[p+2]=b; d[p+3]=225;
         }
       }
       octx.putImageData(img, 0, 0);
@@ -1280,27 +1341,26 @@
 
       const toScreen = (gx, gy) => [offX + (gx - minX) * scale, offY + (gy - minY) * scale];
 
-      // Room labels at centroids
-      ctx.font = "bold 13px -apple-system, sans-serif";
+      ctx.font = "600 13px 'Space Grotesk', -apple-system, sans-serif";
       ctx.textAlign = "center";
       for (const r of (currentMap.rooms || [])) {
         const st = roomSum[r.id];
         if (!st || st.n < 30) continue;
         const [lx, ly] = toScreen(st.sx / st.n, st.sy / st.n);
-        ctx.fillStyle = "rgba(9,13,20,0.72)";
-        const tw = ctx.measureText(r.name).width + 14;
-        ctx.fillRect(lx - tw/2, ly - 10, tw, 20);
-        ctx.fillStyle = "#fff";
+        ctx.fillStyle = "rgba(15,16,18,0.78)";
+        const tw = ctx.measureText(r.name).width + 16;
+        ctx.fillRect(lx - tw/2, ly - 11, tw, 22);
+        ctx.fillStyle = "#f3f4f6";
         ctx.fillText(r.name, lx, ly + 4);
       }
 
       if (currentMap.charge) {
         const [dx, dy] = toScreen(currentMap.charge.grid_x, currentMap.charge.grid_y);
-        ctx.fillStyle = "#22c55e";
-        ctx.beginPath(); ctx.arc(dx, dy, 8, 0, Math.PI * 2); ctx.fill();
-        ctx.strokeStyle = "#fff"; ctx.lineWidth = 2; ctx.stroke();
-        ctx.fillStyle = "#fff"; ctx.font = "bold 11px -apple-system, sans-serif";
-        ctx.fillText("⚡ База", dx, dy - 12);
+        ctx.fillStyle = "#29c76f";
+        ctx.beginPath(); ctx.arc(dx, dy, 7, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = "#0f1012"; ctx.lineWidth = 2.5; ctx.stroke();
+        ctx.fillStyle = "#f3f4f6"; ctx.font = "600 11px -apple-system, sans-serif";
+        ctx.fillText("База", dx, dy - 11);
       }
 
       const drawPoly = (pts, stroke, fill) => {
@@ -1314,19 +1374,19 @@
         ctx.fillStyle = fill; ctx.fill();
         ctx.strokeStyle = stroke; ctx.lineWidth = 2; ctx.stroke();
       };
-      drawnZones.forEach(z => drawPoly(z, "#38bdf8", "rgba(56,189,248,0.22)"));
-      drawnNogos.forEach(a => drawPoly(a.points, "#ef4444", "rgba(239,68,68,0.28)"));
+      drawnZones.forEach(z => drawPoly(z, "#ff5c28", "rgba(255,92,40,0.22)"));
+      drawnNogos.forEach(a => drawPoly(a.points, "#e5484d", "rgba(229,72,77,0.28)"));
 
       if (dragStart && dragCurrent && (mapMode === "zone" || mapMode === "nogo")) {
         const rectPts = [
           [dragStart.x, dragStart.y], [dragCurrent.x, dragStart.y],
           [dragCurrent.x, dragCurrent.y], [dragStart.x, dragCurrent.y]
         ];
-        drawPoly(rectPts, mapMode === "nogo" ? "#ef4444" : "#38bdf8", "rgba(255,255,255,0.12)");
+        drawPoly(rectPts, mapMode === "nogo" ? "#e5484d" : "#ff5c28", "rgba(255,255,255,0.12)");
       }
       if (spotTarget) {
         const [sx, sy] = toScreen(spotTarget.x, spotTarget.y);
-        ctx.fillStyle = "#f59e0b";
+        ctx.fillStyle = "#ff5c28";
         ctx.beginPath(); ctx.arc(sx, sy, 8, 0, Math.PI * 2); ctx.fill();
         ctx.strokeStyle = "#fff"; ctx.lineWidth = 2; ctx.stroke();
       }
@@ -1374,35 +1434,35 @@
     })();
 
     async function executeMapAction() {
-      const devId = document.getElementById("mapDev").value;
+      const dev = currentDev();
       const times = parseInt(document.getElementById("mapTimes").value, 10) || 1;
-      if (!devId) return;
+      if (!dev) return;
       let res;
       if (mapMode === "room" && selectedRooms.size > 0) {
-        res = await apiFetch(`/api/map/${devId}/clean_rooms`, {
+        res = await apiFetch(`/api/map/${dev.id}/clean_rooms`, {
           method: "POST", headers: {"Content-Type":"application/json"},
           body: JSON.stringify({ room_ids: [...selectedRooms], clean_times: times })
         });
       } else if (mapMode === "zone" && drawnZones.length > 0) {
-        res = await apiFetch(`/api/map/${devId}/clean_zones`, {
+        res = await apiFetch(`/api/map/${dev.id}/clean_zones`, {
           method: "POST", headers: {"Content-Type":"application/json"},
           body: JSON.stringify({ zones: drawnZones, clean_times: times })
         });
       } else if (mapMode === "spot" && spotTarget) {
-        res = await apiFetch(`/api/map/${devId}/goto_spot`, {
+        res = await apiFetch(`/api/map/${dev.id}/goto_spot`, {
           method: "POST", headers: {"Content-Type":"application/json"},
           body: JSON.stringify({ x: spotTarget.x, y: spotTarget.y })
         });
       } else if (mapMode === "nogo") {
-        res = await apiFetch(`/api/map/${devId}/virtual_areas`, {
+        res = await apiFetch(`/api/map/${dev.id}/virtual_areas`, {
           method: "POST", headers: {"Content-Type":"application/json"},
           body: JSON.stringify({ areas: drawnNogos })
         });
       } else {
-        return toast("Сначала выбери комнату / нарисуй зону / поставь точку на карте");
+        return toast("Сначала выбери комнату, зону или точку");
       }
       const d = await res.json();
-      toast(d.ok ? (d.message || "Команда отправлена локально!") : ("Ошибка: " + (d.error || d.detail || "сбой")));
+      toast(d.ok ? (d.message || "Команда отправлена") : ("Ошибка: " + (d.error || d.detail || "сбой")));
       await refreshState();
     }
 
@@ -1410,11 +1470,11 @@
     setMapMode("room");
     renderDays();
     const h = location.hash.replace("#", "");
-    if (["control","map","schedule","media"].includes(h)) openTab(h);
-    const qs = new URLSearchParams(location.search);
-    if (qs.get("spotify_ok")) toast("Spotify успешно подключён!");
-    if (qs.get("spotify_error")) toast("Spotify ошибка: " + qs.get("spotify_error"));
-    refreshState(true).then(connectWs);
+    if (["control","map","media","schedule"].includes(h)) openTab(h);
+    refreshState(true).then(() => {
+      connectWs();
+      if (location.hash === "#map") loadMapForSelected();
+    });
   </script>
 </body>
 </html>

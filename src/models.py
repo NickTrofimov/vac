@@ -372,3 +372,15 @@ class VirtualAreasRequest(BaseModel):
 
 class VirtualWallsRequest(BaseModel):
     walls: List[List[List[float]]]
+
+
+class DanceStartRequest(BaseModel):
+    preset: str = "tesla_show"
+    with_music: bool = True
+    pack_id: Optional[str] = "__current__"
+    loops: int = Field(default=2, ge=1, le=6)
+    return_to_dock: bool = False
+
+
+class RoomNamesRequest(BaseModel):
+    names: Dict[str, str]

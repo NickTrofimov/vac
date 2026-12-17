@@ -158,6 +158,7 @@ def default_app_config() -> Dict[str, Any]:
             "telegram_bot_token": "",
             "telegram_chat_id": "",
         },
+        "room_names": {},
     }
 
 
@@ -177,7 +178,7 @@ class ConfigStore:
             return base
         try:
             saved = json.loads(self.path.read_text(encoding="utf-8"))
-            for section in ("voicepack", "unjam", "media", "notifications"):
+            for section in ("voicepack", "unjam", "media", "notifications", "room_names"):
                 if isinstance(saved.get(section), dict):
                     base[section].update(saved[section])
             if isinstance(saved.get("schedules"), list):
