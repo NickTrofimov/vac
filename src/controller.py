@@ -280,10 +280,21 @@ class VacuumController:
             if self.dance.status_dict().get("active"):
                 self.dance.stop(dev, silence_music=False)
             self._stop_dj_loop(dev.id)
+            ok = False
+            err: Optional[str] = None
+            # Mute speaker hardware immediately via DP 26=0 (without overwriting saved robot_volume!)
+            # and send seek=True to interrupt any playing clip cleanly.
+            if "volume_set" in dev.code_to_dp:
+                ok_v, err_v = self.transport.send_codes(dev, {"volume_set": 0})
+                ok = ok or ok_v
+                err = err_v
             if "seek" in dev.code_to_dp:
-                ok, err = self.transport.send_codes(dev, {"seek": True})
-            else:
-                ok, err = False, "Команда прерывания звука (seek) не поддерживается"
+                ok_s, err_s = self.transport.send_codes(dev, {"seek": True})
+                ok = ok or ok_s
+                if not ok:
+                    err = err_s
+            if not ok and err is None:
+                err = "Команда отключения звука не поддерживается"
             self.append_event("info" if ok else "error", dev.name, dev.id, f"🔇 Стоп музыка ({source}): {'OK' if ok else err}")
             self._notify_state_change()
             return {"ok": ok, "error": err, "device": dev.to_dict()}
@@ -332,12 +343,24 @@ class VacuumController:
                 vol = max(0, min(100, int(value)))
             except (TypeError, ValueError):
                 return {"ok": False, "error": "Громкость должна быть числом 0..100"}
-            ok, err = self.transport.send_codes(dev, {"volume_set": vol})
-            if ok and self.voicepack:
+            if self.voicepack:
                 self.voicepack.update_config({"robot_volume": vol})
-            self.append_event("info" if ok else "error", dev.name, dev.id, f"Громкость динамика -> {vol}%: {'OK' if ok else err}")
+
+            # IMPORTANT: On D60S MAX, sending DP 26 triggers volume.wav (which is hardlinked to the full song in DJ packs!).
+            # When the robot is parked/charging (not cleaning/dancing), save the target volume for the next clean
+            # instead of firing DP 26 and blasting music on the charging dock (except vol==0 which safely mutes).
+            is_active = dev.is_cleaning or bool(self.dance.status_dict().get("active"))
+            if is_active or vol == 0:
+                ok, err = self.transport.send_codes(dev, {"volume_set": vol})
+                msg = f"Громкость динамика -> {vol}%: {'OK' if ok else err}"
+                self.append_event("info" if ok else "error", dev.name, dev.id, msg)
+                self._notify_state_change()
+                return {"ok": ok, "message": f"Громкость {vol}%" if ok else None, "error": err, "device": dev.to_dict()}
+
+            msg = f"Громкость {vol}% сохранена (применится при старте уборки)"
+            self.append_event("info", dev.name, dev.id, msg)
             self._notify_state_change()
-            return {"ok": ok, "error": err, "device": dev.to_dict()}
+            return {"ok": True, "message": msg, "error": None, "device": dev.to_dict()}
 
         if action == "direction":
             if "direction_control" not in dev.code_to_dp:

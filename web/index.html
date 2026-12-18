@@ -695,9 +695,10 @@
         ? `<div class="ctrl-row"><span class="ctrl-lbl">Вода</span><div class="seg-group">${cap.cistern_options.map(o =>
             `<button class="seg-b ${d.cistern===o?"active":""}" ${!d.online?"disabled":""} onclick="act('${idJs}','cistern','${escJs(o)}')">${escHtml(CISTERN_RU[o] || o)}</button>`
           ).join("")}</div></div>` : "";
+      const targetVol = (cap.has_voice_data && vp.robot_volume != null) ? Number(vp.robot_volume) : d.volume_set;
       const volRow = cap.has_volume
         ? `<div class="ctrl-row"><span class="ctrl-lbl">Звук</span><div class="seg-group">${[0, 50, 80, 100].map(v =>
-            `<button class="seg-b ${d.volume_set===v?"active":""}" ${!d.online?"disabled":""} onclick="act('${idJs}','volume',${v})">${v}%</button>`
+            `<button class="seg-b ${targetVol===v?"active":""}" ${!d.online?"disabled":""} onclick="act('${idJs}','volume',${v})">${v}%</button>`
           ).join("")}</div></div>` : "";
 
       const nowPlaying = cap.has_voice_data

@@ -321,6 +321,41 @@ def test_real_apartment_map_sample_decodes_cleanly():
     assert {r["name"] for r in decoded["rooms"]} == {"room1", "room2"}
 
 
+def test_volume_on_dock_does_not_blast_music_and_silence_preserves_saved_volume(tmp_path: Path, fake_transport):
+    """Regression: changing volume while docked must NOT fire DP 26 (which plays full song via volume.wav);
+    silence must mute hardware via DP 26=0 + seek without wiping saved robot_volume."""
+    from tests.conftest import SAMPLE_DEVICES
+
+    settings = _make_full_d60s_settings(tmp_path, SAMPLE_DEVICES)
+    store = ConfigStore(settings.state_file)
+    vp = VoicePackManager(settings, store)
+    ctrl = VacuumController(
+        settings=settings,
+        config_store=store,
+        transport=fake_transport,
+        media=MediaOrchestrator(settings, store, SpotifyClient("", "", "", settings.spotify_tokens_file)),
+        voicepack=vp,
+    )
+    ctrl.discover()
+    dev = ctrl.devices["dev_d60s"]
+    dev.state["status"] = "charge_done"
+    fake_transport.sent_commands.clear()
+
+    # Setting 80% while docked saves robot_volume=80 WITHOUT sending DP 26!
+    res = ctrl.perform_action("dev_d60s", "volume", 80)
+    assert res["ok"] is True
+    assert vp.get_config()["robot_volume"] == 80
+    assert fake_transport.sent_commands == []
+
+    # Silence mutes hardware (volume_set=0 + seek) while preserving saved robot_volume=80!
+    sil = ctrl.perform_action("dev_d60s", "silence")
+    assert sil["ok"] is True
+    cmds = [c for _, c in fake_transport.sent_commands]
+    assert {"volume_set": 0} in cmds
+    assert {"seek": True} in cmds
+    assert vp.get_config()["robot_volume"] == 80
+
+
 def test_web_index_has_xss_escaping_and_dark_number_inputs():
     """Verify frontend contains escHtml/escJs, inline favicon, badge-warn, and dark-mode number input styles."""
     html = (Path(__file__).resolve().parent.parent / "web" / "index.html").read_text(encoding="utf-8")
